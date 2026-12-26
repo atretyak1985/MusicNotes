@@ -87,8 +87,8 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] `testTimelineBarNumberingMatchesPageBarIndex`: для `repeats.json` і фікстури з порожньою системою лінійні індекси збігаються для кожного такту
 - [x] `swift test` проходить повністю, зокрема наявний `testRequestBody`
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
-- [ ] [MANUAL] Розділ D з `quickstart.md` (SC-14, SC-15, SC-16, SC-20, SC-21) пройдено на симуляторі iPhone 18 Pro
-- [ ] [LAND] PR фази злито в main
+- [x] [MANUAL] Розділ D з `quickstart.md` (SC-14, SC-15, SC-16, SC-20, SC-21) пройдено на симуляторі iPhone 18 Pro
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
@@ -178,6 +178,10 @@ outcome: done
 risks: ["a tempo change re-runs PlaybackController.load, which stops playback instead of rebuilding from the current beat", "the BarNumbering helper is also used by ScoreLayout, not only by Timeline", "the new LoopsMenu.swift must be picked up by the synchronized Xcode group without touching project.pbxproj"]
 confidence: 0.75
 ```
+
+## Decisions
+
+- **D-19** (auto: merge) — autopilot merged change request https://github.com/atretyak1985/MusicNotes/pull/15 — verify, review, test-first and CI green → merged at 67652c6bad6a76b9180085109846f887b6dd12fe
 
 ## Completion Report
 

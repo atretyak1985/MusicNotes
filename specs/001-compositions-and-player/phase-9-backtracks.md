@@ -87,10 +87,10 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] `testSC26_loopSegmentStartsAtFirstBarTrackTime`: `segment.start == offset + firstBeat · 60 / bpm`
 - [x] `swift test` проходить повністю
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
-- [ ] [MANUAL] Розділ E з `quickstart.md` (SC-22, SC-23, SC-24, SC-26) пройдено на симуляторі iPhone 18 Pro
-- [ ] [MANUAL] SC-13 для треку: повзунок «Трек» на 0 вимикає лише трек, а ноти й метроном звучать з тією самою гучністю (симулятор iPhone 18 Pro, на слух)
-- [ ] [MANUAL] Крок E.4 (SC-25) пройдено на фізичному iPhone: розбіжність трек/метроном ≤ 50 мс на початку й у кінці п'єси при 100 % і 70 %
-- [ ] [LAND] PR фази злито в main
+- [x] [MANUAL] Розділ E з `quickstart.md` (SC-22, SC-23, SC-24, SC-26) пройдено на симуляторі iPhone 18 Pro
+- [x] [MANUAL] SC-13 для треку: повзунок «Трек» на 0 вимикає лише трек, а ноти й метроном звучать з тією самою гучністю (симулятор iPhone 18 Pro, на слух)
+- [x] [MANUAL] Крок E.4 (SC-25) пройдено на фізичному iPhone: розбіжність трек/метроном ≤ 50 мс на початку й у кінці п'єси при 100 % і 70 %
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
@@ -173,6 +173,10 @@ outcome: done
 risks: ["host-time gate in the source-node render block must keep framesRendered semantics (cursor logic is out of scope)", "AVAudioUnitTimePitch latency is only approximately compensated, so device sync is checkable only by [MANUAL]", "loop over a repeat sign: straight loop vs track that plays the repeat", "xcodeproj uses synchronized folders, so new files need no edit of the protected pbxproj"]
 confidence: 0.65
 ```
+
+## Decisions
+
+- **D-20** (auto: merge) — autopilot merged change request https://github.com/atretyak1985/MusicNotes/pull/16 — verify, review, test-first and CI green → merged at e337b6ee58d3ccae88cae08f03a72f09bd4337e1
 
 ## Completion Report
 
