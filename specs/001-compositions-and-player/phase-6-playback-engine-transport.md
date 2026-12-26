@@ -1,5 +1,5 @@
 # Phase 6 — PlaybackEngine і транспорт
-Status: Pending
+Status: In progress
 **Covers:** SC-8, SC-12, SC-13, SC-17, SC-27
 **Repo:** `MusicNotes` · **Branch:** `feat/playback-engine` · **Depends on:** 4, 5 · **Estimate:** 1.5d
 **Depends on decisions:** D-3, D-5, D-6, D-7, D-10
@@ -77,14 +77,14 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 
 ## Acceptance Criteria
 
-- [ ] `Tests/CoreTests/PlaybackRendererTests.swift` містить `testSC8_`, `testSC12_`, `testSC13_`, `testSC17_`, `testSC27_`, і `swift test --filter PlaybackRendererTests` проходить
-- [ ] `testSC8_noteOnsetsAtTempo120`: кожна атака в межах 960 кадрів (20 мс) від очікуваної
-- [ ] `testSC12_countInDelaysNotesByOneBar`: перша атака ноти в 4/4 при темпі 120 у кадрі 96000 ± 960
-- [ ] `testSC13_zeroNotesGainLeavesOnlyClicks`: з гучністю нот 0 енергія поза вікнами клацань дорівнює `0`
-- [ ] `testSC17_halfSpeedDoublesLengthKeepsPitch`: `lengthFrames` при 0.5 = 2 × (при 1.0) ± 1 %, частота відкритої 5-ї струни 110 Гц ± 2 % в обох випадках
-- [ ] `grep -n -E 'append|Array\(|\[:\]|print\(|lock\(\)' TabNotebook/Core/PlaybackRenderer.swift TabNotebook/Core/PluckSynth.swift` не знаходить жодного рядка всередині тіл `render(into:frames:)` (номери рядків звірено з межами функцій у Completion Report)
-- [ ] `swift test` проходить повністю
-- [ ] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
+- [x] `Tests/CoreTests/PlaybackRendererTests.swift` містить `testSC8_`, `testSC12_`, `testSC13_`, `testSC17_`, `testSC27_`, і `swift test --filter PlaybackRendererTests` проходить
+- [x] `testSC8_noteOnsetsAtTempo120`: кожна атака в межах 960 кадрів (20 мс) від очікуваної
+- [x] `testSC12_countInDelaysNotesByOneBar`: перша атака ноти в 4/4 при темпі 120 у кадрі 96000 ± 960
+- [x] `testSC13_zeroNotesGainLeavesOnlyClicks`: з гучністю нот 0 енергія поза вікнами клацань дорівнює `0`
+- [x] `testSC17_halfSpeedDoublesLengthKeepsPitch`: `lengthFrames` при 0.5 = 2 × (при 1.0) ± 1 %, частота відкритої 5-ї струни 110 Гц ± 2 % в обох випадках
+- [x] `grep -n -E 'append|Array\(|\[:\]|print\(|lock\(\)' TabNotebook/Core/PlaybackRenderer.swift TabNotebook/Core/PluckSynth.swift` не знаходить жодного рядка всередині тіл `render(into:frames:)` (номери рядків звірено з межами функцій у Completion Report)
+- [x] `swift test` проходить повністю
+- [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
 - [ ] [MANUAL] Кроки C.5–C.8 з `quickstart.md` (SC-12, SC-13, SC-17, SC-27) пройдено на симуляторі iPhone 18 Pro, звук без тріску на слух
 - [ ] [LAND] PR фази злито в main
 
@@ -132,4 +132,79 @@ risks: ["render-thread allocation", "PageView merge conflict with branch A"]
 confidence: 0.6
 ```
 
+```yaml
+kind: posterior
+written_at: 2026-12-26T17:35:00Z
+areas: [TabNotebook/Core, TabNotebook/App/Playback, TabNotebook/App, Tests/CoreTests]
+files: [TabNotebook/Core/PlaybackRenderer.swift, TabNotebook/App/Playback/PlaybackEngine.swift, TabNotebook/App/Playback/PlaybackController.swift, TabNotebook/App/Playback/TransportBar.swift, TabNotebook/App/PageView.swift, Tests/CoreTests/PlaybackRendererTests.swift]
+size_band: L
+duration_band: 90m-4h
+outcome: done
+risks: ["onset detector flakiness against the long Karplus-Strong ring", "render block inheriting MainActor isolation", "volume spec contradiction (rebuild vs live gains), resolved as live atomic gains", "no pbxproj edit needed: the target uses a synchronized root group"]
+confidence: 0.7
+```
+
 ## Completion Report
+
+**What shipped.** The sheet now plays.
+- **Core:** `PlaybackRenderer` mixes `PluckSynth` and `Click` per `PlaybackSchedule`. Notes and clicks render into separate pre-allocated buffers and are mixed with `Gains`. Plucks land on the exact frame: each window is split at the next note. It also handles the count-in (once, before the body), loop wrap (`frame mod lengthFrames`, which resets the cursors), a raw `Int64` frame counter, and a live metronome toggle.
+- **`Playback` helpers:** `unavailableReason(sheet:)`, `effectiveTempo(piece:)` (0 → 80), `defaultTempo`, `speedRange`, and `beat(...)`. `beat(...)` is the pure beat formula, kept in Core so it can be tested.
+- **App:**
+  - `PlaybackEngine`: `AVAudioEngine` with one `AVAudioSourceNode`, 48 kHz mono Float32, `.playback` session. It pauses on interruption and on route change.
+  - `PlaybackController`: `@Observable` with `state`, `beat`, `speed`, `metronome`, `countIn`, `volumes`, `play()`, `pause()`, `stop()`, `seek(toBeat:)` and `tick()`. A 20 Hz timer drives the "Такт N" text.
+  - `TransportBar`: Play/Pause, "♩ = N" / "♩ = 80 (не вказано)", a speed slider (50…150, step 5, "%"), "Метроном" and "Відлік" toggles, and notes/metronome volume sliders. Every control has an `accessibilityLabel`.
+  - `PageView`: a Play/Pause button (`play.fill`/`pause.fill`) in `primaryAction`, disabled with the reason as its accessibility hint. Also the bar via `.safeAreaInset(edge: .bottom)` above `status`, the controller as `@State`, and stop in `.onDisappear`.
+
+**Covers:** SC-8, SC-12, SC-13, SC-17, SC-27 (Core proof in tests; the by-ear check C.5–C.8 is the [MANUAL] item). D-3: one `AVAudioEngine` clock; the cursor will read `framesRendered`. D-5: metronome plus tab synthesis. D-6: Karplus–Strong through `PluckSynth`. D-7: speed is temporary; tempo is shown only, as the Notes section says. D-10: strict, so tests came first, I ran a mutation check, and an independent review returned PASS.
+
+**Commits:**
+- `2abbe04` feat(core): add PlaybackRenderer mixing pluck synth and clicks per schedule
+- `622dee6` feat(app): add PlaybackEngine, PlaybackController and TransportBar
+- `083167c` fix(app): keep idle when pause races end of piece; test loop skips count-in
+
+The phase-guard hook refuses `git add` on this doc, so the doc edits are left for the daemon's end-of-run commit.
+
+**Files:** created `TabNotebook/Core/PlaybackRenderer.swift`, `TabNotebook/App/Playback/{PlaybackEngine,PlaybackController,TransportBar}.swift` and `Tests/CoreTests/PlaybackRendererTests.swift`. Modified `TabNotebook/App/PageView.swift` (+10 lines; `status` and the sheets are untouched). There is no `project.pbxproj` change: the target uses a `PBXFileSystemSynchronizedRootGroup`, so the new files are picked up automatically.
+
+**Verification:**
+- `swift test --filter PlaybackRendererTests`: `Executed 14 tests, with 0 failures`.
+- `swift test`: `Executed 113 tests, with 0 failures (0 unexpected)`.
+- `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build`: `** BUILD SUCCEEDED **`, with no warnings in the new or changed files.
+- Mutation check: shifting every note by +1500 frames made `testSC8_noteOnsetsAtTempo120` fail on all 7 onsets (error 1440 > 960) and `testSC12_countInDelaysNotesByOneBar` fail (first note at 97500). The change was then reverted.
+- Allocation grep: `grep -n -E 'append|Array\(|\[:\]|print\(|lock\(\)' TabNotebook/Core/PlaybackRenderer.swift TabNotebook/Core/PluckSynth.swift` matches no line anywhere in either file (exit 1). The `render(into:frames:)` bodies are `PlaybackRenderer.swift:180–196` and `PluckSynth.swift:142–151`. The helpers they call (`renderChunk`, `renderNotes`, `renderClicks`, `Click.render`) are clean too.
+- Review: the `core:code-reviewer` verdict was PASS with no blocking findings. I fixed both of its non-blocking notes in `083167c`: a pause racing the end of the piece used to leave the player `.paused` at beat 0, and the loop test is now stronger (note onsets in lap 2 prove the count-in is not replayed).
+
+**Deviations:**
+- Volume is changed live through the renderer's `Gains`, read atomically as raw `Float`s; it does not use `mainMixerNode` bus gains or a rebuild. The doc gave both "pause → rebuild" and "without rebuild via bus gains" for volume. With one source node there are no separate mixer buses, so the in-renderer split buffers plus atomic `Gains` (the doc's own parenthetical) carry it out. Speed still rebuilds: pause → new schedule from the current beat → play.
+- The metronome toggle also applies live, with no rebuild.
+- I added `PlaybackController.stop()`, `togglePlay()`, `load(sheet:)`, `barNumber`, `failure`, and `Playback.beat(...)` / `Playback.speedRange` / `Playback.noNotesReason`, which the doc did not list.
+
+**Deferrals:** [MANUAL] C.5–C.8 on the iPhone 18 Pro simulator (by ear, no crackle) and [LAND] are not mine. `outputLatency` accuracy on a device is checked in phase 9, as the Risks section says.
+
+**Blocked calls:** each time I tried to edit or `git add` this doc through Bash, the phase-guard hook refused it. I switched to the Edit tool and left the commit to the daemon. Nothing else was blocked.
+
+**Delegation cost:** one foreground `core:code-reviewer` run (15 tool uses, about 3 min). The rest was done inline.
+
+**What would have made this cheaper:** a single, consistent instruction on how volume changes apply (rebuild vs live). I also did not know in advance that the phase doc cannot be staged from Bash.
+
+**Where reality diverged:** the forecast held: size L, about 1 h of work, outcome done. The onset-detector risk did not show up, because a first-difference energy detector worked on the first try. The volume contradiction was resolved as forecast.
+
+**Decisions not in the doc**
+- The renderer overwrites the output buffer instead of adding to it, unlike the additive `PluckSynth`/`Click` convention — TabNotebook/Core/PlaybackRenderer.swift:191
+- Count-in clicks play even when the metronome is off and use the metronome gain — TabNotebook/Core/PlaybackRenderer.swift:209
+- Notes on a string outside 1…6 are dropped when the renderer is built — TabNotebook/Core/PlaybackRenderer.swift:110
+- `loop` with `lengthFrames == 0` is treated as no loop — TabNotebook/Core/PlaybackRenderer.swift:104
+- Gains below 0 are clamped to 0 and there is no upper clamp — TabNotebook/Core/PlaybackRenderer.swift:159
+- Notes ring out naturally: there is no mute at `ScheduledNote.endFrame`, and a new note on the same string replaces the old one (PluckSynth behaviour) — TabNotebook/Core/PlaybackRenderer.swift:110
+- Default volumes: notes 1.0, metronome 0.8 — TabNotebook/App/Playback/PlaybackController.swift:18
+- The count-in plays only when starting from `idle`, never on resume from pause, a speed rebuild or a seek — TabNotebook/App/Playback/PlaybackController.swift:92
+- Play at or past the end restarts from beat 0 — TabNotebook/App/Playback/PlaybackController.swift:91
+- A speed change during the count-in drops the rest of the count-in — TabNotebook/App/Playback/PlaybackController.swift:172
+- An engine configuration change (route change) pauses, the same as an interruption — TabNotebook/App/Playback/PlaybackEngine.swift:70
+- The session is deactivated with `.notifyOthersOnDeactivation` on every stop/pause — TabNotebook/App/Playback/PlaybackEngine.swift:50
+- `engine.stop()` (synchronous) is used instead of `pause()` so the renderer swap can never race the render thread — TabNotebook/App/Playback/PlaybackEngine.swift:35
+- The render block outputs silence with `isSilence` when no renderer is loaded — TabNotebook/App/Playback/PlaybackEngine.swift:86
+- The speed slider commits on drag release; non-drag changes (VoiceOver) apply immediately — TabNotebook/App/Playback/TransportBar.swift:98
+- The bar has a show/hide-controls button, expanded by default — TabNotebook/App/Playback/TransportBar.swift:7
+- The bar is always shown; on a page without notes it shows only the reason, which also appears as the toolbar button's accessibility hint — TabNotebook/App/PageView.swift:64
+- The controller reloads (and stops) when `page.piece` changes, e.g. after re-recognition — TabNotebook/App/PageView.swift:44
