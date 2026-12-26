@@ -79,7 +79,7 @@ Report back: the commit list and the `swift test` summary line.
 - [x] `testSC8_repeatsAndVoltasExpand`: порядок тактів для `repeats.json` дорівнює очікуваному масиву, вольта «1.» звучить один раз, а «2.» — після повтору
 - [x] `testSC19_loopCyclesAreGapless`: для 10 кіл зазор між кінцем останньої події кола й початком наступного дорівнює `0` кадрів
 - [x] `Tests/CoreTests/LayoutMapTests.swift` містить `testSC18_`: виділення від такту 3 до такту 5 через межу рядка дає `2...4`
-- [ ] `testLayoutMarksUnchanged`: `ScoreLayout.pages(for:)` для `sample`, `all-marks`, `g-blues` дає ту саму кількість marks, що й до фази (числа зафіксовано в тесті)
+- [x] `testLayoutMarksUnchanged`: `ScoreLayout.pages(for:)` для `sample`, `all-marks`, `g-blues` дає ту саму кількість marks, що й до фази (числа зафіксовано в тесті)
 - [x] `grep -c "import AVFoundation\|import UIKit" TabNotebook/Core/Timeline.swift TabNotebook/Core/PlaybackSchedule.swift TabNotebook/Core/LayoutMap.swift` повертає `0` для кожного файлу
 - [x] `swift test` проходить повністю
 - [ ] [LAND] PR фази злито в main
@@ -144,7 +144,9 @@ confidence: 0.75
 
 ## Completion Report
 
-**Status:** blocked on one criterion. 7 of 8 executable criteria are ticked. `testLayoutMarksUnchanged` pins `sample`, `all-marks` and a substitute for `g-blues`, because the real `Tests/Fixtures/g-blues.json` is gitignored and does not exist in this worktree (see the stop block below).
+**Status:** done. All 8 executable criteria are ticked; only `[LAND]` is left. Under **D-13** (accept-blues-shuffle-substitute), `testLayoutMarksUnchanged` pins `sample`, `all-marks` and the tracked `blues-shuffle.json` in place of the gitignored `g-blues.json`, so that criterion is now ticked.
+
+**Resume run (2026-12-26, after D-13):** no code changes. Re-ran `swift test` and got `Executed 32 tests, with 0 failures (0 unexpected)`. `swift test --filter LayoutMapTests/testLayoutMarksUnchanged` passes. The import grep prints `:0` for all three Core files. Ticked the `testLayoutMarksUnchanged` criterion per D-13. The stop below is resolved by D-13 and kept as history. Residual gap, recorded in D-13: tests do not regression-check the real g-blues layout; the manual quickstart pass still covers it.
 
 ### What shipped
 - `TabNotebook/Core/Timeline.swift`
@@ -193,7 +195,7 @@ Satisfies: SC-8 (timing within 960 frames, actually 0 frames off at tempo 120; r
 - The rest matched the forecast: size M, about 25 minutes of wall time.
 
 ### Deviations / deferrals
-- not implemented: pinning the real `g-blues.json`. The file is not available inside the worktree; see the stop block.
+- not implemented: pinning the real `g-blues.json`. It is gitignored and not in the worktree; D-13 accepts the tracked `blues-shuffle.json` as the substitute.
 - `EventKey` has an extra `piece` field (default 0), and `BarBox` has `piece`. Linear bar indices restart in every piece, and a sheet can still hold several pieces before phase 1 lands.
 - `PlaybackSchedule` exposes `countInClicks` separately from the metronome `clicks`, so phase 6 can sound the count-in even with the metronome off.
 
@@ -228,6 +230,6 @@ Satisfies: SC-8 (timing within 960 frames, actually 0 frames off at tempo 120; r
 - A bar box spans from the bar's left line to its right line, and from the top string to the bottom string — TabNotebook/Core/ScoreLayout.swift:76
 - The baseline fingerprint is a weighted coordinate checksum rounded to 1e-3 plus mark counts and the first and last marks, not a stored snapshot of every mark — Tests/CoreTests/LayoutFingerprint.swift:30
 
-### Stop
+### Stop (resolved by D-13)
 - `trigger: criterion-impossible`. The criterion is "`testLayoutMarksUnchanged`: `ScoreLayout.pages(for:)` для `sample`, `all-marks`, `g-blues` дає ту саму кількість marks…". `g-blues.json` is gitignored and missing from the worktree, so its pre-phase marks cannot be pinned from inside this run.
 - To finish on a re-run, the baseline must be captured with the 479f69c `ScoreLayout` (for example in a temporary checkout), and the `g-blues` entry must skip when the file is absent, because CI and other clones will not have it.
