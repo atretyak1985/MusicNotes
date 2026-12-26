@@ -114,6 +114,31 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: Fretboard.pitch(string:fret:)
+    evidence: TabNotebook/Core/Fretboard.swift:26
+  - id: PluckSynth.render(into:frames:)
+    evidence: TabNotebook/Core/PluckSynth.swift:142
+  - id: Click.render(accent:into:frames:offset:)
+    evidence: TabNotebook/Core/Click.swift:40
+  - id: TapAlignment.align(taps:)
+    evidence: TabNotebook/Core/TapTempo.swift:36
+drift: []
+checked_callers: []
+source: daemon
+written_at: "2026-12-26T14:55:19Z"
+```
+
 ## Forecast
 
 ```yaml
