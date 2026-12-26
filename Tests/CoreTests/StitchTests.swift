@@ -148,6 +148,60 @@ final class StitchTests: XCTestCase {
         XCTAssertNil(Stitcher.previousTail(for: book.scans[0], in: book))
     }
 
+    // MARK: Повторне читання склеєної композиції
+
+    /// Склеєний хвіст `continued-a` + `continued-b` (2 + 3 системи).
+    private func stitchedTail() throws -> (tail: Page, a: Sheet, b: Sheet) {
+        let a = try fixture("continued-a"), b = try fixture("continued-b")
+        let importID = UUID()
+        var book = importBook(importIDs: [importID, importID])
+        _ = recognize(a, scan: book.scans[0], in: &book)
+        let tail = try XCTUnwrap(recognize(b, scan: book.scans[1], in: &book).updatedTail)
+        return (tail, a, b)
+    }
+
+    func testSC2_rereadOfFirstScanKeepsStitchedPart() throws {
+        let (tail, a, b) = try stitchedTail()
+        var piece = a.pieces[0]
+        piece.systems.append(piece.systems[0]) // Claude цього разу побачив 3 системи замість 2
+        piece.continuesOnNext = true
+
+        let reread = Stitcher.reread(tail, piece: piece, questions: ["нове питання"])
+        XCTAssertEqual(reread.piece?.systems, piece.systems + b.pieces[0].systems, "частина з другого фото лишилась")
+        XCTAssertEqual(reread.sources.map(\.systems), [0..<3, 3..<6], "діапазони сканів зсунулись разом із системами")
+        XCTAssertEqual(reread.sources.map(\.scanID), tail.sources.map(\.scanID))
+        XCTAssertEqual(reread.piece?.continuesOnNext, false, "прапорці не зберігаються")
+        XCTAssertEqual(reread.questions, ["нове питання"])
+        XCTAssertEqual(reread.title, "Етюд мі мінор")
+    }
+
+    func testSC2_rereadWithSameSystemsKeepsTail() throws {
+        let (tail, a, _) = try stitchedTail()
+        let reread = Stitcher.reread(tail, piece: a.pieces[0], questions: tail.questions)
+        XCTAssertEqual(reread.piece?.systems, tail.piece?.systems)
+        XCTAssertEqual(reread.sources, tail.sources)
+    }
+
+    func testSC2_firstPartOfStitchedPageIsFirstScanOnly() throws {
+        let (tail, a, _) = try stitchedTail()
+        let part = try XCTUnwrap(Stitcher.firstPart(of: tail))
+        XCTAssertEqual(part.pieces.map(\.systems), [a.pieces[0].systems], "виправлення бачить лише частину з цього фото")
+        XCTAssertEqual(part.pieces.first?.title, "Етюд мі мінор")
+    }
+
+    func testRereadOfSingleScanPageReplacesWholePiece() throws {
+        let sheet = try fixture("continued-a")
+        let scan = Scan(importID: UUID(), importIndex: 0)
+        let page = Stitcher.attach(sheet, scan: scan, placeholder: placeholder(for: scan, number: 1), previousTail: nil).newPages[0]
+        let piece = Piece(title: "Інша", systems: [sheet.pieces[0].systems[0]])
+        let reread = Stitcher.reread(page, piece: piece, questions: [])
+        XCTAssertEqual(reread.piece?.systems, piece.systems)
+        XCTAssertEqual(reread.sources.map(\.systems), [0..<1])
+        XCTAssertEqual(reread.sources[0].continuesOnNext, page.sources[0].continuesOnNext)
+        XCTAssertEqual(reread.title, "Інша")
+        XCTAssertEqual(Stitcher.firstPart(of: reread), reread.sheet)
+    }
+
     // MARK: Контракт розпізнавання
 
     func testSchemaRequiresContinuationFlags() throws {

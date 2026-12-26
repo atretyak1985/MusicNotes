@@ -48,6 +48,46 @@ public enum Stitcher {
         return StitchResult(updatedTail: tail, newPages: pages(rest, from: 1, questions: sheet.questions, scan: scan.id, placeholder: placeholder))
     }
 
+    /// Системи композиції з першого скана-джерела. Без джерел чи діапазону — уся п'єса.
+    private static func firstRange(of page: Page, piece: Piece) -> Range<Int> {
+        let all = 0..<piece.systems.count
+        guard let range = page.sources.first?.systems else { return all }
+        return range.clamped(to: all)
+    }
+
+    /// Частина композиції з першого скана: її бачить Claude, коли виправляє повторне читання цього фото.
+    /// Для несклеєної композиції — увесь `page.sheet`.
+    public static func firstPart(of page: Page) -> Sheet? {
+        guard var piece = page.piece else { return nil }
+        piece.systems = Array(piece.systems[firstRange(of: page, piece: piece)])
+        return Sheet(pieces: [piece], questions: page.questions)
+    }
+
+    /// Повторне читання першого скана композиції замінює лише його системи. Частини, дописані з наступних
+    /// сканів, лишаються, а їхні діапазони в `sources` зсуваються на різницю в кількості систем.
+    /// Назва, темп і розмір — з нової п'єси; прапорці продовження скидаються.
+    public static func reread(_ page: Page, piece: Piece, questions: [String]) -> Page {
+        var page = page
+        var piece = piece
+        piece.continuesFromPrevious = false
+        piece.continuesOnNext = false
+        let count = piece.systems.count
+        let range = page.piece.map { firstRange(of: page, piece: $0) } ?? 0..<0
+        if let old = page.piece {
+            piece.systems = Array(old.systems[..<range.lowerBound]) + piece.systems + Array(old.systems[range.upperBound...])
+        }
+        let delta = count - range.count
+        page.apply(piece: piece, questions: questions)
+        for index in page.sources.indices {
+            if index == 0 {
+                page.sources[0].systems = range.lowerBound..<(range.lowerBound + count)
+            } else if let systems = page.sources[index].systems, systems.lowerBound >= range.upperBound {
+                page.sources[index].systems = (systems.lowerBound + delta)..<(systems.upperBound + delta)
+            }
+        }
+        return page
+    }
+
     /// `pieces` — п'єси скана, починаючи з `offset`-ї. Порожній скан без склеювання лишає заглушку з питаннями.
     private static func pages(_ pieces: [Piece], from offset: Int, questions: [String], scan: UUID, placeholder: Page) -> [Page] {
         if pieces.isEmpty, offset > 0 { return [] }

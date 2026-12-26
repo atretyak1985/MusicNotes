@@ -198,7 +198,8 @@ final class NotebookStore {
         }
         do {
             let jpeg = try Data(contentsOf: files.scanURL(source.scanID))
-            let sheet = try await Recognizer.sheet(jpeg: jpeg, key: key, current: correction == nil ? nil : page.sheet, correction: correction)
+            // Фото — лише перший скан, тож і виправляємо лише його частину склеєної композиції.
+            let sheet = try await Recognizer.sheet(jpeg: jpeg, key: key, current: correction == nil ? nil : Stitcher.firstPart(of: page), correction: correction)
             guard let current = self.page(id), let index = book.pages.firstIndex(where: { $0.id == id }) else { return nil } // видалили, поки чекали
             if current.piece == nil {
                 // Заглушка стає K композиціями на тому самому місці змісту; перша зберігає її id. Перша п'єса,
@@ -225,18 +226,16 @@ final class NotebookStore {
                 revision += 1
                 return shown
             } else {
-                // Повторне читання вже розпізнаної композиції: беремо її п'єсу з відповіді.
+                // Повторне читання вже розпізнаної композиції: беремо її п'єсу з відповіді. Склеєна композиція
+                // міняє лише частину з першого скана, дописане з наступних фото лишається.
                 let target = sheet.pieces.count > 1 && sheet.pieces.indices.contains(source.pieceIndex) ? source.pieceIndex : 0
                 guard sheet.pieces.indices.contains(target) else {
                     failures[id] = "Claude не знайшов нот на фото."
                     return nil
                 }
-                let piece = sheet.pieces[target]
-                try PDFRenderer.pdf(sheet: Sheet(pieces: [piece], questions: sheet.questions)).write(to: files.cleanURL(id), options: .atomic)
-                update(id) { page in
-                    page.apply(piece: piece, questions: sheet.questions)
-                    if !page.sources.isEmpty { page.sources[0].systems = 0..<piece.systems.count }
-                }
+                let reread = Stitcher.reread(current, piece: sheet.pieces[target], questions: sheet.questions)
+                if let clean = reread.sheet { try PDFRenderer.pdf(sheet: clean).write(to: files.cleanURL(id), options: .atomic) }
+                update(id) { $0 = reread }
             }
             revision += 1
             return id
