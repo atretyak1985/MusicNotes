@@ -52,6 +52,16 @@ final class FittingPDFView: PDFView {
 
 struct PDFPreview: UIViewRepresentable {
     let document: PDFDocument
+    /// Програвач і карта аркуша. Задані обидва лише для чистого аркуша: тоді поверх PDF лежить `PlaybackOverlay`
+    /// з курсором і виділенням циклу. Без них (рукопис) — звичайний перегляд.
+    var playback: PlaybackController?
+    var map: LayoutMap?
+
+    @MainActor final class Coordinator {
+        let overlay = PlaybackOverlay()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> PDFView {
         let view = FittingPDFView()
@@ -59,13 +69,32 @@ struct PDFPreview: UIViewRepresentable {
         view.backgroundColor = .secondarySystemBackground
         view.autoScales = true   // перераховує масштаб, коли екран складають чи повертають
         view.document = document
+        updateOverlay(on: view, context: context)
         return view
     }
 
     func updateUIView(_ view: PDFView, context: Context) {
-        guard view.document !== document else { return }
-        view.document = document
-        view.autoScales = true
+        if view.document !== document {
+            view.document = document
+            view.autoScales = true
+        }
+        updateOverlay(on: view, context: context)
+    }
+
+    static func dismantleUIView(_ view: PDFView, coordinator: Coordinator) {
+        coordinator.overlay.detach()
+    }
+
+    /// Overlay лише додається поверх `FittingPDFView`: масштабування самого PDFView не змінюється.
+    private func updateOverlay(on view: PDFView, context: Context) {
+        let overlay = context.coordinator.overlay
+        if let playback, let map {
+            overlay.controller = playback
+            overlay.map = map
+            overlay.attach(to: view)
+        } else {
+            overlay.detach()
+        }
     }
 }
 

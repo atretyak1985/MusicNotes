@@ -7,6 +7,8 @@ struct PageView: View {
     @Binding var selection: Page.ID?
     @State private var showingOriginal = false
     @State private var document: PDFDocument?
+    /// Карта показаного чистого аркуша для курсора й виділення; `nil`, коли показано рукопис.
+    @State private var layoutMap: LayoutMap?
     @State private var loaded = false
     @State private var share: ShareItem?
     @State private var editing = false
@@ -22,7 +24,7 @@ struct PageView: View {
         VStack(spacing: 0) { // банер під аркушем, а не поверх нього: інакше він закриває останній рядок
             Group {
                 if let document {
-                    PDFPreview(document: document)
+                    PDFPreview(document: document, playback: layoutMap == nil ? nil : playback, map: layoutMap)
                 } else if loaded {
                     ContentUnavailableView("Файл сторінки не знайдено", systemImage: "doc.questionmark")
                 } else {
@@ -38,6 +40,8 @@ struct PageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: LoadKey(original: showingOriginal, clean: page.hasClean, revision: store.revision)) {
             document = store.document(for: page, original: showingOriginal)
+            // Та сама розкладка, з якої `PDFRenderer` зробив чистий аркуш.
+            layoutMap = page.hasClean && !showingOriginal ? page.sheet.map { ScoreLayout.layout(for: $0).map } : nil
             loaded = true
         }
         .toolbar { toolbar }
