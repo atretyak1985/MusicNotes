@@ -95,6 +95,7 @@ final class PlaybackController {
     func pause() {
         guard isActive else { return }
         tick()
+        guard isActive else { return } // tick() міг дійти до кінця п'єси й уже перевести в idle
         halt()
         state = .paused
     }

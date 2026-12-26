@@ -252,6 +252,20 @@ final class PlaybackRendererTests: XCTestCase {
         XCTAssertEqual(renderer.framesRendered, Int64(s.countInFrames + 2 * s.lengthFrames))
     }
 
+    func testLoopRepeatsNotesWithoutReplayingCountIn() {
+        let melody = melody
+        let s = schedule(melody, countIn: true)
+        let renderer = PlaybackRenderer(schedule: s, gains: Gains(notes: 1, metronome: 0), loop: true)
+        let out = render(renderer, frames: s.countInFrames + 2 * s.lengthFrames)
+        let lap = Timeline(piece: melody).events.filter { !$0.notes.isEmpty }.map { Int($0.startBeat * 0.5 * sampleRate) }
+        let expected = (0..<2).flatMap { k in lap.map { s.countInFrames + k * s.lengthFrames + $0 } }
+        let found = onsets(out)
+        XCTAssertEqual(found.count, expected.count, "found \(found)")
+        for (f, e) in zip(found, expected) {
+            XCTAssertLessThanOrEqual(abs(f - e), 960, "onset \(f) vs expected \(e)")
+        }
+    }
+
     func testWithoutLoopNothingSoundsAfterTheEnd() {
         let s = schedule(twoBarsOfQuarters)
         let renderer = PlaybackRenderer(schedule: s, gains: Gains(notes: 0, metronome: 1), metronome: true)
