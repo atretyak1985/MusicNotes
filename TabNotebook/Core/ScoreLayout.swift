@@ -10,6 +10,11 @@ public struct ScoreLayout {
     static let minScale: CGFloat = 0.7
 
     public static func pages(for sheet: Sheet) -> [[Mark]] {
+        layout(for: sheet).pages
+    }
+
+    /// Аркуші разом з картою: де на них стоїть кожна подія й кожен такт.
+    public static func layout(for sheet: Sheet) -> (pages: [[Mark]], map: LayoutMap) {
         let avail = CGSize(width: pageSize.width - margin * 2, height: pageSize.height - margin * 2)
         // Спершу пробуємо вмістити все на одну сторінку, зменшуючи масштаб; якщо не виходить, додаємо сторінку.
         var scale: CGFloat = 1
@@ -32,24 +37,46 @@ public struct ScoreLayout {
             used += block.height
         }
 
-        return pages.map { page in
+        var map = LayoutMap()
+        let laid = pages.enumerated().map { number, page in
             // Вільне місце трохи розсуває рядки.
             let free = avail.height / scale - height(page)
             let extra = min(16, max(0, free / CGFloat(max(1, page.count))))
             var y: CGFloat = 0
             var out: [Mark] = []
             for block in page {
-                out += block.marks.map { $0.moved(margin, margin + y * scale, scale: scale) }
+                let dy = margin + y * scale
+                out += block.marks.map { $0.moved(margin, dy, scale: scale) }
+                block.record(into: &map, page: number, dx: margin, dy: dy, scale: scale)
                 y += block.height + (block.keepWithNext ? 0 : extra)
             }
             return out
         }
+        return (laid, map)
     }
 
     struct Block {
         var marks: [Mark]
         var height: CGFloat
         var keepWithNext = false
+        /// Для рядка нот: x кожної події та межі тактів у координатах блока.
+        var events: [(key: EventKey, x: CGFloat)] = []
+        var bars: [(piece: Int, bar: Int, minX: CGFloat, maxX: CGFloat)] = []
+        /// y верхньої струни в координатах блока.
+        var staffTop: CGFloat = 0
+
+        /// Переносить події й такти тим самим зсувом і масштабом, що й `marks`.
+        func record(into map: inout LayoutMap, page: Int, dx: CGFloat, dy: CGFloat, scale s: CGFloat) {
+            let top = staffTop * s + dy
+            let bottom = (staffTop + ScoreLayout.staff) * s + dy
+            for (key, x) in events {
+                map.events[key] = EventBox(page: page, x: x * s + dx, staffTop: top, staffBottom: bottom)
+            }
+            for bar in bars {
+                let rect = CGRect(x: bar.minX * s + dx, y: top, width: (bar.maxX - bar.minX) * s, height: bottom - top)
+                map.bars[bar.bar, default: []].append(BarBox(piece: bar.piece, page: page, rect: rect))
+            }
+        }
     }
 
     private static func height(_ blocks: [Block]) -> CGFloat { blocks.reduce(0) { $0 + $1.height } }
@@ -64,7 +91,10 @@ public struct ScoreLayout {
                     marks: [.text(piece.title, CGPoint(x: width / 2, y: top + size), size: size, bold: true, anchor: .middle)],
                     height: top + size + 12, keepWithNext: true))
             }
-            let systems = piece.systems.filter { !$0.measures.isEmpty }
+            // Індекси в `piece.systems` до відкидання порожніх: на них посилаються `EventKey` і лінійні номери тактів.
+            let firstBars = BarNumbering.firstBars(of: piece)
+            let indexed = piece.systems.enumerated().filter { !$0.element.measures.isEmpty }
+            let systems = indexed.map(\.element)
             let weights = systems.map { $0.measures.reduce(0) { $0 + weight($1) } }
             let widest = weights.max() ?? 1
             for (i, system) in systems.enumerated() {
@@ -72,7 +102,9 @@ public struct ScoreLayout {
                 let share = weights[i] / widest
                 let w = share < 0.6 ? max(width * share, min(width, 130)) : width
                 let carry = i > 0 && lastEvent(systems[i - 1])?.arc == true
-                blocks.append(SystemLayout(system: system, width: w, first: i == 0, piece: piece, arcIn: carry).block())
+                let source = indexed[i].offset
+                let origin = SystemLayout.Origin(piece: p, system: source, firstBar: firstBars[source])
+                blocks.append(SystemLayout(system: system, width: w, first: i == 0, piece: piece, arcIn: carry, origin: origin).block())
             }
             if !piece.footnote.isEmpty {
                 let size = fitted(piece.footnote, size: 10, bold: false, width: width)
@@ -118,6 +150,16 @@ private struct SystemLayout {
     let first: Bool
     let piece: Piece
     let arcIn: Bool
+    let origin: Origin
+
+    /// Звідки рядок у п'єсі: для ключів подій і лінійних номерів тактів.
+    struct Origin {
+        var piece: Int
+        /// Індекс у `piece.systems` до відкидання порожніх систем.
+        var system: Int
+        /// Лінійний індекс першого такту рядка.
+        var firstBar: Int
+    }
 
     private let gap = ScoreLayout.gap
     private let staff = ScoreLayout.staff
@@ -127,6 +169,8 @@ private struct SystemLayout {
         var event: Event
         var x: CGFloat
         var measure: Int
+        /// Індекс події в такті.
+        var slot: Int
         var topY: CGFloat { CGFloat((event.notes.map(\.string).min() ?? 3) - 1) * ScoreLayout.gap }
         var bottomY: CGFloat { CGFloat((event.notes.map(\.string).max() ?? 4) - 1) * ScoreLayout.gap }
         var circled: Bool { !event.isRest && (event.duration == .half || event.duration == .whole) }
@@ -168,8 +212,8 @@ private struct SystemLayout {
             let sum = max(measure.events.reduce(0) { $0 + ScoreLayout.weight($1) }, 0.1)
             let step = (right - left) / sum
             var ex = left
-            for event in measure.events {
-                placed.append(Placed(event: event, x: ex + min(ScoreLayout.weight(event) * step / 2, 14), measure: m))
+            for (e, event) in measure.events.enumerated() {
+                placed.append(Placed(event: event, x: ex + min(ScoreLayout.weight(event) * step / 2, 14), measure: m, slot: e))
                 ex += ScoreLayout.weight(event) * step
             }
             if measure.repeatStart { bars(&back, at: m == 0 ? lead : x, start: true, end: false, final: false) }
@@ -296,7 +340,12 @@ private struct SystemLayout {
         }
 
         let up = -top + 4
-        return ScoreLayout.Block(marks: (back + front).map { $0.moved(0, up, scale: 1) }, height: up + bottom + 12)
+        // Зсув на `up` змінює лише y, тож x подій і тактів лишаються як є, а верхня струна опиняється на `up`.
+        return ScoreLayout.Block(
+            marks: (back + front).map { $0.moved(0, up, scale: 1) }, height: up + bottom + 12,
+            events: placed.map { (EventKey(piece: origin.piece, system: origin.system, measure: $0.measure, event: $0.slot), $0.x) },
+            bars: bounds.enumerated().map { (origin.piece, origin.firstBar + $0.offset, $0.element.0, $0.element.1) },
+            staffTop: up)
     }
 
     private func bars(_ out: inout [Mark], at x: CGFloat, start: Bool, end: Bool, final: Bool) {
