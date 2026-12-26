@@ -27,7 +27,9 @@ public struct NotebookFiles: Sendable {
 
     public func scanURL(_ id: UUID) -> URL { scansURL.appendingPathComponent("\(id.uuidString).jpg") }
     public func cleanURL(_ id: UUID) -> URL { url("\(id.uuidString).pdf") }
-    public func audioURL(_ id: UUID, ext: String) -> URL { url(Self.audioFolder).appendingPathComponent("\(id.uuidString).\(ext)") }
+    public var audioFolderURL: URL { url(Self.audioFolder) }
+    public func audioURL(_ id: UUID, ext: String) -> URL { audioFolderURL.appendingPathComponent("\(id.uuidString).\(ext)") }
+    public func audioURL(_ track: Backtrack) -> URL { audioURL(track.id, ext: track.fileExtension) }
 
     func url(_ relative: String) -> URL { folder.appendingPathComponent(relative) }
 
@@ -72,6 +74,45 @@ public struct NotebookFiles: Sendable {
         let owned = Set(notebook.scans.map(\.id))
         for file in try uuidFiles(in: scansURL, ext: "jpg") where !owned.contains(file.id) {
             try FileManager.default.removeItem(at: scansURL.appendingPathComponent(file.name))
+        }
+    }
+
+    // MARK: Аудіо бектреків (D-9, SC-23)
+
+    /// Копіює вибраний файл у `audio/<id>.<ext>`, створюючи теку. Наявна копія замінюється.
+    public func copyAudio(from source: URL, for track: Backtrack) throws {
+        let manager = FileManager.default
+        let target = audioURL(track)
+        try manager.createDirectory(at: audioFolderURL, withIntermediateDirectories: true)
+        if manager.fileExists(atPath: target.path) { try manager.removeItem(at: target) }
+        try manager.copyItem(at: source, to: target)
+    }
+
+    /// Видаляє файл треку, якщо він є.
+    public func removeAudio(_ track: Backtrack) throws {
+        let target = audioURL(track)
+        if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+    }
+
+    /// Видаляє файли всіх треків сторінки. Файл належить лише одній сторінці (D-9), тож перевіряти інших не треба.
+    public func removeAudio(for page: Page) throws {
+        for track in page.backtracks { try removeAudio(track) }
+    }
+
+    /// Імена файлів `audio/<UUID>.<ext>` без власника в `notebook.json`, за абеткою. Інші імена не враховуються.
+    public func unreferencedAudio(in notebook: Notebook) throws -> [String] {
+        let owned = Set(notebook.pages.flatMap(\.backtracks).map { audioURL($0).lastPathComponent })
+        guard FileManager.default.fileExists(atPath: audioFolderURL.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: audioFolderURL.path).filter { name in
+            let stem = (name as NSString).deletingPathExtension
+            return UUID(uuidString: stem) != nil && !owned.contains(name)
+        }.sorted()
+    }
+
+    /// Видаляє аудіо без власника. Викликати після збереження індексу, як і `removeUnreferencedScans`.
+    public func removeUnreferencedAudio(in notebook: Notebook) throws {
+        for name in try unreferencedAudio(in: notebook) {
+            try FileManager.default.removeItem(at: audioFolderURL.appendingPathComponent(name))
         }
     }
 
