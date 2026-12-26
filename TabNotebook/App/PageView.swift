@@ -1,0 +1,231 @@
+import PDFKit
+import SwiftUI
+
+struct PageView: View {
+    @Environment(NotebookStore.self) private var store
+    let page: Page
+    @Binding var selection: Page.ID?
+    @State private var showingOriginal = false
+    @State private var document: PDFDocument?
+    @State private var loaded = false
+    @State private var share: ShareItem?
+    @State private var editing = false
+    @State private var fixing = false
+    @State private var showingSettings = false
+
+    private struct LoadKey: Equatable { var original: Bool; var clean: Bool; var revision: Int }
+
+    var body: some View {
+        VStack(spacing: 0) { // банер під аркушем, а не поверх нього: інакше він закриває останній рядок
+            Group {
+                if let document {
+                    PDFPreview(document: document)
+                } else if loaded {
+                    ContentUnavailableView("Файл сторінки не знайдено", systemImage: "doc.questionmark")
+                } else {
+                    Color(.secondarySystemBackground)
+                }
+            }
+            .ignoresSafeArea(edges: .bottom)
+            status
+        }
+        .background(Color(.secondarySystemBackground))
+        .navigationTitle(page.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: LoadKey(original: showingOriginal, clean: page.hasClean, revision: store.revision)) {
+            document = store.document(for: page, original: showingOriginal)
+            loaded = true
+        }
+        .toolbar { toolbar }
+        .sheet(item: $share) { ShareSheet(url: $0.url) }
+        .sheet(isPresented: $editing) { PageInfoView(page: page) }
+        .sheet(isPresented: $fixing) { FixView(page: page) }
+        .sheet(isPresented: $showingSettings) { SettingsView() }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        // Кожна дія має і назву, і значок: на Duo система ставить панель збоку й показує самі значки.
+        ToolbarItemGroup(placement: .primaryAction) {
+            if page.hasClean, page.hasOriginal {
+                Button(showingOriginal ? "Чистий аркуш" : "Рукопис",
+                       systemImage: showingOriginal ? "music.note.list" : "hand.draw") { showingOriginal.toggle() }
+            }
+            Button("Поділитися або надрукувати", systemImage: "square.and.arrow.up") {
+                share = store.export(page, original: showingOriginal).map(ShareItem.init)
+            }
+        }
+        ToolbarItemGroup(placement: .secondaryAction) {
+            Button("Назва, теги, нотатка", systemImage: "pencil") { editing = true }
+            if page.sheet != nil, page.hasOriginal {
+                Button("Звірити й виправити", systemImage: "checklist") { fixing = true }
+                Button("Прочитати фото заново", systemImage: "arrow.clockwise") { recognize() }
+                    .disabled(store.working.contains(page.id))
+            }
+            Button("Попередня сторінка", systemImage: "chevron.left") { step(-1) }.disabled(neighbor(-1) == nil)
+            Button("Наступна сторінка", systemImage: "chevron.right") { step(1) }.disabled(neighbor(1) == nil)
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if store.working.contains(page.id) {
+            banner { ProgressView(); Text("Claude читає рукопис. Це може тривати кілька хвилин, не закривай застосунок.") }
+        } else if let failure = store.failures[page.id] {
+            banner {
+                Text(failure)
+                Button("Ще раз") { recognize() }.buttonStyle(.borderedProminent)
+            }
+        } else if !page.hasClean {
+            banner {
+                Text(store.hasKey ? "Це фото рукопису." : "Щоб отримати чистий аркуш, додай ключ Claude API.")
+                Button(store.hasKey ? "Перемалювати на А4" : "Додати ключ") { recognize() }.buttonStyle(.borderedProminent)
+            }
+        } else if let sheet = page.sheet, !sheet.questions.isEmpty || !sheet.rhythmWarnings().isEmpty {
+            banner {
+                Text("Місць, які варто звірити: \(sheet.questions.count + sheet.rhythmWarnings().count)")
+                Button("Показати") { fixing = true }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func banner<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 12) { content() }
+            .font(.callout)
+            .padding(12)
+            .frame(maxWidth: 560)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .padding()
+    }
+
+    private func recognize() {
+        guard store.hasKey else {
+            showingSettings = true
+            return
+        }
+        Task { await store.recognize(page.id) }
+    }
+
+    private func neighbor(_ offset: Int) -> Page.ID? {
+        guard let number = store.book.number(of: page.id) else { return nil }
+        let index = number - 1 + offset
+        return store.book.pages.indices.contains(index) ? store.book.pages[index].id : nil
+    }
+
+    private func step(_ offset: Int) {
+        if let id = neighbor(offset) { selection = id }
+    }
+}
+
+private struct PageInfoView: View {
+    @Environment(NotebookStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let page: Page
+    @State private var title: String
+    @State private var tags: String
+    @State private var note: String
+
+    init(page: Page) {
+        self.page = page
+        _title = State(initialValue: page.title)
+        _tags = State(initialValue: page.tags.joined(separator: ", "))
+        _note = State(initialValue: page.note)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Назва") { TextField("Назва", text: $title, axis: .vertical) }
+                Section {
+                    TextField("блюз, урок 5", text: $tags)
+                } header: {
+                    Text("Теги")
+                } footer: {
+                    Text("Через кому. За ними можна шукати.")
+                }
+                Section("Нотатка") { TextField("Що повторити, що спитати", text: $note, axis: .vertical).lineLimit(4...) }
+            }
+            .navigationTitle("Про сторінку")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Скасувати", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Зберегти", systemImage: "checkmark") {
+                        let list = tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                        store.edit(page.id, title: title, tags: list, note: note)
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct FixView: View {
+    @Environment(NotebookStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let page: Page
+    @State private var correction = ""
+
+    var body: some View {
+        let questions = page.sheet?.questions ?? [], warnings = page.sheet?.rhythmWarnings() ?? []
+        NavigationStack {
+            Form {
+                if !questions.isEmpty { Section("Claude вагався") { ForEach(questions, id: \.self) { Text($0) } } }
+                if !warnings.isEmpty { Section("Перевірка ритму") { ForEach(warnings, id: \.self) { Text($0) } } }
+                Section {
+                    TextField("Другий рядок, такт 3: остання нота 5, а не 3", text: $correction, axis: .vertical).lineLimit(3...)
+                } header: {
+                    Text("Що виправити")
+                } footer: {
+                    Text(store.hasKey ? "Напиши своїми словами, Claude виправить аркуш." : "Щоб виправляти, додай ключ Claude API в налаштуваннях.")
+                }
+            }
+            .navigationTitle("Звірити")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Закрити", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Виправити", systemImage: "checkmark") {
+                        let text = correction
+                        Task { await store.recognize(page.id, correction: text) }
+                        dismiss()
+                    }
+                    .disabled(correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.hasKey || store.working.contains(page.id))
+                }
+            }
+        }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(NotebookStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var key = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if store.hasKey {
+                        LabeledContent("Ключ", value: "збережено")
+                        Button("Видалити ключ", role: .destructive) { store.setKey(nil) }
+                    } else {
+                        SecureField("sk-ant-…", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button("Зберегти") {
+                            store.setKey(key)
+                            key = ""
+                        }
+                        .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Link("Створити ключ у Claude Console", destination: URL(string: "https://platform.claude.com/settings/keys")!)
+                    }
+                } header: {
+                    Text("Claude API")
+                } footer: {
+                    Text("З ключем кожна нова сторінка одразу надсилається до Claude й повертається чистим аркушем А4. Кожна сторінка платна, оплата йде з рахунку Claude API, окремого від підписки. Anthropic зберігає такі запити до 30 днів. Ключ лежить у Keychain цього пристрою. Без ключа працює все, крім перемальовування.")
+                }
+            }
+            .navigationTitle("Налаштування")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово", systemImage: "checkmark") { dismiss() } } }
+        }
+    }
+}

@@ -1,0 +1,38 @@
+{
+  "env": {
+    "AGENT_PROJECT": "music-notes",
+    "AGENT_WORKSPACE_ROOT": "/Volumes/Work/swarmery-workspace"
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./secrets/**)",
+      "Edit(./.env)",
+      "Edit(./.env.*)",
+      "Write(./.env)",
+      "Write(./.env.*)"
+    ],
+    "additionalDirectories": [
+      "/Volumes/Work/swarmery-workspace"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "bash $CLAUDE_PROJECT_DIR/.claude/statusline/statusline.sh"
+  },
+  "enabledPlugins": {
+    "core@swarmery": true,
+    "iot-pack@swarmery": true,
+    "lsp-pack@swarmery": true,
+    "claude-eng-pack@swarmery": true
+  },
+  "extraKnownMarketplaces": {
+    "swarmery": {
+      "source": {
+        "source": "github",
+        "repo": "atretyak1985/swarmery"
+      }
+    }
+  }
+}

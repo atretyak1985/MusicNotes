@@ -1,0 +1,26 @@
+{
+  "apps": [
+    "TabNotebook"
+  ],
+  "codePath": "/Volumes/Work/MusicNotes",
+  "commitScopes": [],
+  "displayName": "music-notes",
+  "domainTerms": {
+    "product": "Guitar tablature notebook for iPhone, iPhone Duo and iPad: scans handwritten pages and redraws them as clean A4 sheets, with a table of contents and search"
+  },
+  "enabledPacks": [
+    "lsp-pack"
+  ],
+  "mainApp": "TabNotebook",
+  "name": "music-notes",
+  "quality": {
+    "level": "auto"
+  },
+  "repos": [],
+  "stack": {
+    "language": "Swift",
+    "ui": "SwiftUI",
+    "build": "Xcode 27.1+ (TabNotebook.xcodeproj)",
+    "test": "swift test (TabNotebook/Core logic)"
+  }
+}

@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+DerivedData/
+xcuserdata/
+.swarmery/
+.claude/settings.local.json
+.claude/*.bak
+
+# Ноти лишаються тільки на цьому Mac
+TabNotebook/Resources/StarterPages.pdf
+Tests/Fixtures/g-blues.json
+Screenshots/duo-outer-page1.png
+Screenshots/iphone18pro-page1.png
+Screenshots/iphone18pro-imported-photo.png
