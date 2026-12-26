@@ -7,11 +7,34 @@ public struct ScanRef: Codable, Equatable, Sendable {
     public var pieceIndex: Int
     /// Системи композиції, що прийшли з цього скана. `nil`, поки скан не розпізнано.
     public var systems: Range<Int>?
+    /// П'єса обривається на цьому скані й продовжується на наступному (з відповіді Claude). За цим `Stitcher`
+    /// вирішує, чи дописати до неї безіменну першу п'єсу наступного скана.
+    public var continuesOnNext: Bool
 
-    public init(scanID: UUID, pieceIndex: Int = 0, systems: Range<Int>? = nil) {
+    public init(scanID: UUID, pieceIndex: Int = 0, systems: Range<Int>? = nil, continuesOnNext: Bool = false) {
         self.scanID = scanID
         self.pieceIndex = pieceIndex
         self.systems = systems
+        self.continuesOnNext = continuesOnNext
+    }
+
+    enum CodingKeys: String, CodingKey { case scanID, pieceIndex, systems, continuesOnNext }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        scanID = try c.decode(UUID.self, forKey: .scanID)
+        pieceIndex = try c.decodeIfPresent(Int.self, forKey: .pieceIndex) ?? 0
+        systems = try c.decodeIfPresent(Range<Int>.self, forKey: .systems)
+        continuesOnNext = try c.decodeIfPresent(Bool.self, forKey: .continuesOnNext) ?? false
+    }
+
+    /// `continuesOnNext` пишеться лише коли `true`, тож решта `notebook.json` лишається байт-у-байт такою, як була.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(scanID, forKey: .scanID)
+        try c.encode(pieceIndex, forKey: .pieceIndex)
+        try c.encodeIfPresent(systems, forKey: .systems)
+        if continuesOnNext { try c.encode(true, forKey: .continuesOnNext) }
     }
 }
 

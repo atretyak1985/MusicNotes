@@ -1,0 +1,9 @@
+{"pieces": [
+  {"title": "Вправа 1", "tempo": 60, "time": "4/4", "footnote": "", "continuesFromPrevious": false, "continuesOnNext": false, "systems": [
+    {"measures": [{"finalBar": true, "events": [{"notes": [{"string": 1, "fret": "0"}], "duration": "whole"}]}]}
+  ]},
+  {"title": "Вправа 2", "tempo": 60, "time": "4/4", "footnote": "", "continuesFromPrevious": false, "continuesOnNext": false, "systems": [
+    {"measures": [{"events": [{"notes": [{"string": 2, "fret": "1"}], "duration": "whole"}]}]},
+    {"measures": [{"finalBar": true, "events": [{"notes": [{"string": 2, "fret": "3"}], "duration": "whole"}]}]}
+  ]}
+], "questions": []}

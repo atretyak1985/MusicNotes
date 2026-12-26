@@ -45,16 +45,23 @@ public struct Piece: Codable, Equatable, Sendable {
     public var time: String
     public var footnote: String
     public var systems: [System]
+    /// Перша вправа фото продовжує вправу з попереднього фото. Лише з відповіді Claude: не кодується.
+    public var continuesFromPrevious: Bool
+    /// Остання вправа фото обривається й продовжується на наступному. Лише з відповіді Claude: не кодується.
+    public var continuesOnNext: Bool
 
-    public init(title: String, tempo: Int = 0, time: String = "4/4", footnote: String = "", systems: [System]) {
+    public init(title: String, tempo: Int = 0, time: String = "4/4", footnote: String = "", systems: [System],
+                continuesFromPrevious: Bool = false, continuesOnNext: Bool = false) {
         self.title = title
         self.tempo = tempo
         self.time = time
         self.footnote = footnote
         self.systems = systems
+        self.continuesFromPrevious = continuesFromPrevious
+        self.continuesOnNext = continuesOnNext
     }
 
-    enum CodingKeys: String, CodingKey { case title, tempo, time, footnote, systems }
+    enum CodingKeys: String, CodingKey { case title, tempo, time, footnote, systems, continuesFromPrevious, continuesOnNext }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -63,6 +70,18 @@ public struct Piece: Codable, Equatable, Sendable {
         time = try c.decodeIfPresent(String.self, forKey: .time) ?? ""
         footnote = try c.decodeIfPresent(String.self, forKey: .footnote) ?? ""
         systems = try c.decode([System].self, forKey: .systems)
+        continuesFromPrevious = try c.decodeIfPresent(Bool.self, forKey: .continuesFromPrevious) ?? false
+        continuesOnNext = try c.decodeIfPresent(Bool.self, forKey: .continuesOnNext) ?? false
+    }
+
+    /// Прапорці продовження пропускаються: вони потрібні лише під час імпорту і не входять у `notebook.json`.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(title, forKey: .title)
+        try c.encode(tempo, forKey: .tempo)
+        try c.encode(time, forKey: .time)
+        try c.encode(footnote, forKey: .footnote)
+        try c.encode(systems, forKey: .systems)
     }
 }
 
