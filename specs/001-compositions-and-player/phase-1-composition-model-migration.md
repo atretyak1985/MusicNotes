@@ -92,8 +92,8 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] `grep -c "hasOriginal: true" TabNotebook/App/NotebookStore.swift` повертає `0`
 - [x] `swift test` проходить повністю (усі наявні 13 тестів + нові)
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
-- [ ] [MANUAL] Розділ A (`quickstart.md`, SC-6, SC-7) пройдено на симуляторі iPhone 18 Pro з блокнотом, створеним збіркою з `main`
-- [ ] [LAND] PR фази злито в main
+- [x] [MANUAL] Розділ A (`quickstart.md`, SC-6, SC-7) пройдено на симуляторі iPhone 18 Pro з блокнотом, створеним збіркою з `main`
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
@@ -199,6 +199,10 @@ outcome: done
 risks: ["migration op order loses photos", "placeholder id not kept after recognition", "repeated migration is not deterministic unless derived page/import UUIDs are stable", "re-recognition of one of K pages sharing a scan has no target piece until phase 3", "a missing v1 jpg must not make the migration fail on every launch"]
 confidence: 0.7
 ```
+
+## Decisions
+
+- **D-15** (auto: merge) — autopilot merged change request https://github.com/atretyak1985/MusicNotes/pull/3 — verify, review, test-first and CI green → merged at 2c9873123f4be807781d6a7bc217eb1fabeeeca1
 
 ## Completion Report
 

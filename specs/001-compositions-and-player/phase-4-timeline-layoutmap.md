@@ -82,7 +82,7 @@ Report back: the commit list and the `swift test` summary line.
 - [x] `testLayoutMarksUnchanged`: `ScoreLayout.pages(for:)` для `sample`, `all-marks`, `g-blues` дає ту саму кількість marks, що й до фази (числа зафіксовано в тесті)
 - [x] `grep -c "import AVFoundation\|import UIKit" TabNotebook/Core/Timeline.swift TabNotebook/Core/PlaybackSchedule.swift TabNotebook/Core/LayoutMap.swift` повертає `0` для кожного файлу
 - [x] `swift test` проходить повністю
-- [ ] [LAND] PR фази злито в main
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 

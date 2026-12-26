@@ -83,7 +83,7 @@ Report back: the commit list and the `swift test` summary line.
 - [x] `testFretParsing`: `"(5)"` → лад 5 з гучністю 0.5, `"x"` → `.muted`, `"12h"` → лад 12, `"?"` → `nil`
 - [x] `grep -c "import AVFoundation\|import UIKit" TabNotebook/Core/PluckSynth.swift TabNotebook/Core/Fretboard.swift TabNotebook/Core/Click.swift TabNotebook/Core/TapTempo.swift` повертає `0` для кожного файлу
 - [x] `swift test` проходить повністю
-- [ ] [LAND] PR фази злито в main
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
@@ -164,6 +164,10 @@ outcome: done
 risks: ["fractional delay tuning shifts measured pitch", "zero-crossing pitch estimate noisy on KS output", "allocation in render"]
 confidence: 0.8
 ```
+
+## Decisions
+
+- **D-14** (auto: merge) — autopilot merged change request https://github.com/atretyak1985/MusicNotes/pull/2 — verify, review, test-first and CI green → merged at 00b1addd7758791a2483e7bbe67c1328c44ccede
 
 ## Completion Report
 
