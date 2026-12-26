@@ -102,6 +102,32 @@ stop_if:
   - a fix would change behaviour described in spec.md
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: SC-1…SC-28 test tags
+    evidence: Tests/CoreTests/*.swift — every n in 1..28 has a func testSC<n>_ (grep)
+  - id: Playback.effectiveTempo default 80
+    evidence: Tests/CoreTests/TempoLoopsTests.swift:117
+  - id: ContentsLayout one row per page (SC-28)
+    evidence: Tests/CoreTests/MigrationTests.swift:199
+drift:
+  - criterion: '`.swarmery/plan/SUMMARY.md` існує й містить розділ для кожної з фаз 1–9'
+    file: specs/001-compositions-and-player/SUMMARY.md
+    note: ticked, but the named path does not exist; the summary was written under specs/ because .gitignore:5 excludes .swarmery/. The deviation is disclosed and the content meets the intent.
+checked_callers: []
+source: daemon
+written_at: "2026-12-26T20:06:08Z"
+```
+
 ## Forecast
 
 ```yaml
