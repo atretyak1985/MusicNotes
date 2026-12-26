@@ -5,7 +5,10 @@ import Observation
 ///
 /// Живе як `@State` у `PageView`, тож нічого не зберігає: при новому відкритті сторінки швидкість знову 100 %.
 /// Позиція рахується з відрендерених кадрів мінус відлік і затримка виходу (`Playback.beat`);
-/// `tick()` оновлює її з таймера тут і з оверлея курсора у фазі 7.
+/// `tick()` оновлює її з таймера тут і з кадру екрана в `PlaybackOverlay`.
+///
+/// Виділення тактів (`selection`, D-8) грається по колу: `Timeline.loop` → `PlaybackSchedule.loop` →
+/// `PlaybackRenderer(loop: true)`. Поки виділення є, `beat` рахується в долях циклу (`cursorTimeline`).
 @MainActor
 @Observable
 final class PlaybackController {
@@ -19,8 +22,17 @@ final class PlaybackController {
     }
 
     private(set) var state: State = .idle
-    /// Доля, що звучить зараз (у чвертях від початку розгорнутого Timeline).
+    /// Доля, що звучить зараз (у чвертях від початку `cursorTimeline`).
     private(set) var beat: Double = 0
+    /// Виділені такти (лінійні індекси п'єси, цілі такти), що грають по колу; `nil` — звичайний прохід.
+    /// Нове виділення ставить позицію на його початок; зняття переносить позицію в повний прохід на той самий такт.
+    /// Під час гри розклад перебудовується одразу.
+    var selection: ClosedRange<Int>? {
+        didSet {
+            guard selection != oldValue else { return }
+            selectionChanged()
+        }
+    }
     /// Множник швидкості, 0.5…1.5. Зміна під час гри перебудовує розклад від поточної долі.
     var speed: Double = 1 {
         didSet {
@@ -50,6 +62,7 @@ final class PlaybackController {
 
     @ObservationIgnored private var piece: Piece?
     @ObservationIgnored private var timeline: Timeline?
+    @ObservationIgnored private var loopTimeline: Timeline?
     @ObservationIgnored private var engine: PlaybackEngine?
     @ObservationIgnored private var renderer: PlaybackRenderer?
     @ObservationIgnored private var schedule: PlaybackSchedule?
@@ -62,9 +75,12 @@ final class PlaybackController {
 
     var isActive: Bool { state == .playing || state == .countingIn }
 
+    /// Порядок гри, у долях якого рахується `beat`: цикл виділення або повний прохід за репризами.
+    var cursorTimeline: Timeline? { loopTimeline ?? timeline }
+
     /// Номер такту під позицією, з 1, як на аркуші (лінійний номер, повтори реприз мають той самий номер).
     var barNumber: Int {
-        guard let timeline, !timeline.bars.isEmpty else { return 1 }
+        guard let timeline = cursorTimeline, !timeline.bars.isEmpty else { return 1 }
         let bar = timeline.bars.last { $0.startBeat <= beat + 1e-9 } ?? timeline.bars[0]
         return bar.bar + 1
     }
@@ -74,6 +90,10 @@ final class PlaybackController {
         let next = sheet?.pieces.first
         guard next != piece || timeline == nil else { return }
         stop()
+        selection = nil
+        // Зняття виділення переносить позицію за старими Timeline; нова п'єса завжди починається з початку.
+        beat = 0
+        startBeat = 0
         piece = next
         unavailableReason = Playback.unavailableReason(sheet: sheet)
         timeline = next.map(Timeline.init(piece:))
@@ -87,7 +107,7 @@ final class PlaybackController {
 
     /// `idle → countingIn` (з відліком) або `playing`; `paused → playing` з тієї самої долі.
     func play() {
-        guard unavailableReason == nil, !isActive, let timeline else { return }
+        guard unavailableReason == nil, !isActive, let timeline = cursorTimeline else { return }
         if beat >= timeline.totalBeats { beat = 0 }
         start(from: beat, countIn: state == .idle && countIn)
     }
@@ -110,7 +130,7 @@ final class PlaybackController {
 
     /// Перехід на долю `target`. Під час гри розклад перебудовується від неї, без відліку.
     func seek(toBeat target: Double) {
-        let total = timeline?.totalBeats ?? 0
+        let total = cursorTimeline?.totalBeats ?? 0
         let clamped = min(max(0, target), total)
         if isActive {
             halt()
@@ -121,15 +141,29 @@ final class PlaybackController {
         }
     }
 
+    /// Тап по такту (SC-10): позиція на першу подію першого входження такту `bar` (лінійний індекс).
+    /// Такт поза виділенням знімає виділення й переходить у повний прохід.
+    func seek(toBar bar: Int) {
+        if let selection, !selection.contains(bar) { self.selection = nil }
+        guard let timeline = cursorTimeline, let target = CursorGeometry.seekBeat(forBar: bar, timeline: timeline) else { return }
+        seek(toBeat: target)
+    }
+
     /// Перераховує `beat` з відрендерених кадрів; у кінці п'єси переходить в `idle` на початок.
+    /// Цикл не закінчується: позиція береться за модулем довжини кола.
     func tick() {
         guard isActive, let renderer, let schedule else { return }
         let frames = renderer.framesRendered
-        beat = Playback.beat(startBeat: startBeat, framesRendered: frames, countInFrames: schedule.countInFrames,
-                             latencyFrames: latencyFrames, sampleRate: schedule.sampleRate, tempo: tempo, speed: speed)
+        let elapsed = Playback.beat(startBeat: startBeat, framesRendered: frames, countInFrames: schedule.countInFrames,
+                                    latencyFrames: latencyFrames, sampleRate: schedule.sampleRate, tempo: tempo, speed: speed)
         let heard = frames - Int64(schedule.countInFrames + latencyFrames)
         if state == .countingIn, heard >= 0 { state = .playing }
-        if heard >= Int64(schedule.lengthFrames) { stop() }
+        if renderer.loop, let loopTimeline {
+            beat = CursorGeometry.loopBeat(elapsed, total: loopTimeline.totalBeats)
+        } else {
+            beat = elapsed
+            if heard >= Int64(schedule.lengthFrames) { stop() }
+        }
     }
 
     // MARK: - Private
@@ -137,11 +171,15 @@ final class PlaybackController {
     private var gains: Gains { Gains(notes: volumes.notes, metronome: volumes.metronome) }
 
     private func start(from beat: Double, countIn: Bool) {
-        guard let timeline else { return }
+        guard let timeline = cursorTimeline else { return }
         let engine = engine ?? makeEngine()
-        let schedule = PlaybackSchedule.make(timeline: timeline, tempo: tempo, speed: speed,
-                                             sampleRate: PlaybackEngine.sampleRate, countIn: countIn, startBeat: beat)
-        let renderer = PlaybackRenderer(schedule: schedule, gains: gains, metronome: metronome)
+        let looping = loopTimeline != nil
+        let schedule = looping
+            ? PlaybackSchedule.loop(timeline: timeline, tempo: tempo, speed: speed,
+                                    sampleRate: PlaybackEngine.sampleRate, countIn: countIn, startBeat: beat)
+            : PlaybackSchedule.make(timeline: timeline, tempo: tempo, speed: speed,
+                                    sampleRate: PlaybackEngine.sampleRate, countIn: countIn, startBeat: beat)
+        let renderer = PlaybackRenderer(schedule: schedule, gains: gains, metronome: metronome, loop: looping)
         do {
             try engine.start(renderer)
         } catch {
@@ -168,6 +206,35 @@ final class PlaybackController {
         schedule = nil
     }
 
+    /// Нове виділення — позиція на початок циклу; зняте — той самий такт у повному проході. Під час гри — новий розклад.
+    private func selectionChanged() {
+        let previous = cursorTimeline
+        let wasLooping = loopTimeline != nil
+        if isActive { tick() }
+        let wasActive = isActive
+        if wasActive { halt() }
+        if let selection, let piece {
+            let loop = Timeline.loop(piece: piece, firstBar: selection.lowerBound, lastBar: selection.upperBound)
+            loopTimeline = loop.totalBeats > 0 ? loop : nil
+        } else {
+            loopTimeline = nil
+        }
+        let target: Double
+        if loopTimeline != nil {
+            target = 0
+        } else if wasLooping, let previous, let full = timeline {
+            target = CursorGeometry.mapBeat(beat, from: previous, to: full)
+        } else {
+            target = beat
+        }
+        if wasActive {
+            start(from: target, countIn: false)
+        } else {
+            beat = target
+            startBeat = target
+        }
+    }
+
     /// Зміна швидкості під час гри: пауза → новий розклад від поточної долі → гра.
     private func restartIfActive() {
         guard isActive else { return }
@@ -186,7 +253,7 @@ final class PlaybackController {
 
     private func startTimer() {
         timer?.invalidate()
-        // 20 разів на секунду досить для тексту «такт N»; курсор фази 7 викликатиме tick() з кадру екрана.
+        // 20 разів на секунду досить для тексту «такт N»; курсор `PlaybackOverlay` викликає tick() ще й з кадру екрана.
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
