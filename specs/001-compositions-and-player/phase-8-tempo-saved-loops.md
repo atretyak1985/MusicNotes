@@ -118,6 +118,41 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: Playback.clampedTempo
+    evidence: TabNotebook/Core/PlaybackRenderer.swift:37
+  - id: Page.tempos
+    evidence: TabNotebook/Core/Notebook.swift:132
+  - id: NotebookStore.page(_:)
+    evidence: TabNotebook/App/NotebookStore.swift:103
+  - id: NotebookStore.commit
+    evidence: TabNotebook/App/NotebookStore.swift:314
+  - id: 'PageView onChange(of: page.piece) -> playback.load'
+    evidence: TabNotebook/App/PageView.swift:50
+drift: []
+checked_callers:
+  - TabNotebook/App/RootView.swift:145
+  - Tests/CoreTests/CoreTests.swift:65
+  - Tests/CoreTests/CoreTests.swift:68
+  - Tests/CoreTests/CoreTests.swift:74
+  - Tests/CoreTests/CoreTests.swift:103
+  - Tests/CoreTests/CoreTests.swift:105
+  - Tests/CoreTests/CoreTests.swift:108
+  - Tests/CoreTests/CoreTests.swift:135
+source: daemon
+written_at: "2026-12-26T19:11:16Z"
+```
+
 ## Forecast
 
 ```yaml
