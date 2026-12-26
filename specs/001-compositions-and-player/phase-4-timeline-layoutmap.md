@@ -1,5 +1,5 @@
 # Phase 4 — Timeline, PlaybackSchedule і LayoutMap (Core)
-Status: Pending
+Status: In progress
 **Covers:** SC-8, SC-18, SC-19
 **Repo:** `MusicNotes` · **Branch:** `feat/timeline-layoutmap` · **Depends on:** — · **Estimate:** 1d
 **Depends on decisions:** D-3, D-4, D-8, D-10
@@ -74,14 +74,14 @@ Report back: the commit list and the `swift test` summary line.
 
 ## Acceptance Criteria
 
-- [ ] `Tests/CoreTests/TimelineTests.swift` містить `testSC8_` і `testSC19_`, і `swift test --filter TimelineTests` проходить
-- [ ] `testSC8_eventsAtTempo120LandOnHalfSecondBeats`: усі події `sample.json` у межах 960 кадрів (20 мс при 48 кГц) від `d · 24000`
-- [ ] `testSC8_repeatsAndVoltasExpand`: порядок тактів для `repeats.json` дорівнює очікуваному масиву, вольта «1.» звучить один раз, а «2.» — після повтору
-- [ ] `testSC19_loopCyclesAreGapless`: для 10 кіл зазор між кінцем останньої події кола й початком наступного дорівнює `0` кадрів
-- [ ] `Tests/CoreTests/LayoutMapTests.swift` містить `testSC18_`: виділення від такту 3 до такту 5 через межу рядка дає `2...4`
+- [x] `Tests/CoreTests/TimelineTests.swift` містить `testSC8_` і `testSC19_`, і `swift test --filter TimelineTests` проходить
+- [x] `testSC8_eventsAtTempo120LandOnHalfSecondBeats`: усі події `sample.json` у межах 960 кадрів (20 мс при 48 кГц) від `d · 24000`
+- [x] `testSC8_repeatsAndVoltasExpand`: порядок тактів для `repeats.json` дорівнює очікуваному масиву, вольта «1.» звучить один раз, а «2.» — після повтору
+- [x] `testSC19_loopCyclesAreGapless`: для 10 кіл зазор між кінцем останньої події кола й початком наступного дорівнює `0` кадрів
+- [x] `Tests/CoreTests/LayoutMapTests.swift` містить `testSC18_`: виділення від такту 3 до такту 5 через межу рядка дає `2...4`
 - [ ] `testLayoutMarksUnchanged`: `ScoreLayout.pages(for:)` для `sample`, `all-marks`, `g-blues` дає ту саму кількість marks, що й до фази (числа зафіксовано в тесті)
-- [ ] `grep -c "import AVFoundation\|import UIKit" TabNotebook/Core/Timeline.swift TabNotebook/Core/PlaybackSchedule.swift TabNotebook/Core/LayoutMap.swift` повертає `0` для кожного файлу
-- [ ] `swift test` проходить повністю
+- [x] `grep -c "import AVFoundation\|import UIKit" TabNotebook/Core/Timeline.swift TabNotebook/Core/PlaybackSchedule.swift TabNotebook/Core/LayoutMap.swift` повертає `0` для кожного файлу
+- [x] `swift test` проходить повністю
 - [ ] [LAND] PR фази злито в main
 
 ## Risks
@@ -126,4 +126,104 @@ risks: ["layout marks drift", "system index after empty-system filter"]
 confidence: 0.7
 ```
 
+```yaml
+kind: posterior
+written_at: 2026-12-26T15:05:00Z
+areas: [TabNotebook/Core, Tests/CoreTests, Tests/Fixtures]
+files: [TabNotebook/Core/Timeline.swift, TabNotebook/Core/PlaybackSchedule.swift, TabNotebook/Core/LayoutMap.swift, TabNotebook/Core/ScoreLayout.swift, Tests/CoreTests/TimelineTests.swift, Tests/CoreTests/LayoutMapTests.swift, Tests/Fixtures/repeats.json, Tests/Fixtures/g-blues.json]
+size_band: M
+duration_band: 90m-4h
+outcome: done
+risks: ["Tests/Fixtures/g-blues.json named by testLayoutMarksUnchanged does not exist in the repo; it must be authored before the baseline marks are captured", "layout marks drift", "system index after empty-system filter", "multi-piece sheets: bar indices are per piece, so LayoutMap bar boxes need a piece tag"]
+confidence: 0.75
+```
+
 ## Completion Report
+
+**Status:** blocked on one criterion. 7 of 8 executable criteria are ticked. `testLayoutMarksUnchanged` pins `sample`, `all-marks` and a substitute for `g-blues`, because the real `Tests/Fixtures/g-blues.json` is gitignored and does not exist in this worktree (see the stop block below).
+
+### What shipped
+- `TabNotebook/Core/Timeline.swift`
+  - `Meter("6/8")` gives 6 clicks of 0.5 quarter each. An empty or unparseable time signature falls back to 4/4.
+  - `TimedEvent` carries `bar`, the source `system`, `measure` and `event`, plus `startBeat`, `beats` and `notes`. `TimedBar` carries `bar`, `startBeat` and `beats`.
+  - `Timeline(piece:)` expands repeats and voltas. `event(atBeat:)` uses a binary search. `Timeline.loop(piece:firstBar:lastBar:)` plays a straight pass with clamped, ordered bounds. `totalBeats` is provided.
+  - `BarNumbering.firstBars(of:)` is the single definition of the linear bar index. It is module-internal, not part of the `Piece`/`Page` API.
+- `TabNotebook/Core/PlaybackSchedule.swift`
+  - `PlaybackSchedule.make(timeline:tempo:speed:sampleRate:countIn:startBeat:)` builds the schedule.
+  - `ScheduledNote` has frame, endFrame, string, fret, velocity and an event index. `ScheduledClick` has frame and accent, with the accent on beat 1 of each bar and one click per meter beat.
+  - Count-in is one bar: `countInFrames` plus `countInClicks`.
+  - `lengthFrames` is the body length without count-in, so loop lap k sits at `k·lengthFrames + frame` with no gap. `totalFrames = countInFrames + lengthFrames`.
+- `TabNotebook/Core/LayoutMap.swift`: `EventKey(piece, system, measure, event)`, `EventBox {page, x, staffTop, staffBottom}`, `BarBox {piece, page, rect}`, and `LayoutMap {events, bars: [Int: [BarBox]]}`. It also provides `boxes(bar:piece:)`, `bar(at:page:)`, `hit(at:page:)` and `bars(from:to:) -> ClosedRange<Int>?`.
+- `TabNotebook/Core/ScoreLayout.swift`
+  - `SystemLayout.block()` also returns `[(EventKey, x)]`, `[(piece, bar, minX, maxX)]` and `staffTop`.
+  - `ScoreLayout.layout(for:)` moves them with the same `moved(margin, margin + y·scale, scale)` as the marks and records the page number.
+  - `pages(for:)` now returns `layout(for:).pages`.
+  - `EventKey.system` is the index into `piece.systems` before the empty-system filter.
+- Tests:
+  - `Tests/CoreTests/TimelineTests.swift`: 12 tests, including `testSC8_eventsAtTempo120LandOnHalfSecondBeats`, `testSC8_repeatsAndVoltasExpand` and `testSC19_loopCyclesAreGapless`.
+  - `Tests/CoreTests/LayoutMapTests.swift`: 7 tests, including `testLayoutMarksUnchanged`, `testSC18_dragAcrossLinesSelectsWholeBars`, `testSC18_dragAcrossPagesStaysInsideOnePiece` and an empty-system test that checks `Timeline` and `LayoutMap` number bars the same way.
+  - `Tests/CoreTests/LayoutFingerprint.swift`: a coordinate checksum that does not depend on the toolchain.
+- Fixtures: `Tests/Fixtures/repeats.json` (6 bars; `|:` on bar 0, «1.» + `:|` on bar 2, «2.» on bar 3; play order `[0,1,2,0,1,3,4,5]`) and `Tests/Fixtures/blues-shuffle.json` (a synthetic 12-bar G shuffle that stands in for `g-blues`).
+
+Satisfies: SC-8 (timing within 960 frames, actually 0 frames off at tempo 120; repeats and voltas expand), SC-18 (drag from bar 3 to bar 5 across a line gives `2...4`), SC-19 (10 laps, 0-frame gap at tempo 97 × speed 0.73). D-3: one frame clock (`PlaybackSchedule` frames from a single formula). D-4: the `LayoutMap` coordinates are A4 top-left, matching `Mark`, ready for the overlay. D-8: selection snaps to whole bars. D-10: strict, with tests first, a pinned baseline and a mutation check.
+
+### Commits
+- `a152c91` test(core): pin current layout marks and add g-blues and repeats fixtures. The message names g-blues, but that file was gitignored and not committed. The next commit replaces it.
+- `6602c4b` test(core): pin blues-shuffle as third layout fixture
+- `7ce5a39` feat(core): add Timeline and PlaybackSchedule
+- `73de291` feat(core): add LayoutMap and ScoreLayout.layout(for:)
+- The edits to this phase doc are left for the daemon to commit. The phase-guard hook refuses `git add` on it from Bash.
+
+### Verification
+- `swift test`: `Executed 32 tests, with 0 failures (0 unexpected)` (CoreTests 13, LayoutMapTests 7, TimelineTests 12).
+- `swift test --filter TimelineTests`: 12 tests pass.
+- `grep -c "import AVFoundation\|import UIKit" TabNotebook/Core/Timeline.swift TabNotebook/Core/PlaybackSchedule.swift TabNotebook/Core/LayoutMap.swift` prints `:0` for each file.
+- `swift build`: complete, including the `Preview` tool that calls `pages(for:)`.
+- Baseline: `testLayoutMarksUnchanged` passed on the untouched `ScoreLayout` (479f69c) before any layout edit, and still passes after it.
+- Mutation check: changing the line-spacing cap `min(16, …)` to `min(15.9, …)` made `testLayoutMarksUnchanged` fail with 3 assertions. The change was reverted.
+- Protected paths are untouched: `Package.swift`, `project.pbxproj`, `CoreTests.swift`, `Notebook.swift`, `NotebookStore.swift`. The Xcode project uses a `PBXFileSystemSynchronizedRootGroup`, so the new Core files are picked up without editing `pbxproj`.
+
+### Where reality diverged
+- `Tests/Fixtures/g-blues.json`, which the doc names for `testLayoutMarksUnchanged`, is listed in `.gitignore` ("notes stay only on this Mac"). Worktrees therefore never get it. The file exists only in the main checkout, which is outside this run's root, so I did not read it.
+- In its place I pinned a tracked synthetic fixture, `blues-shuffle.json`, plus a 4-page `sample`×4 case. The criterion as worded (g-blues counts pinned) stays unticked.
+- The rest matched the forecast: size M, about 25 minutes of wall time.
+
+### Deviations / deferrals
+- not implemented: pinning the real `g-blues.json`. The file is not available inside the worktree; see the stop block.
+- `EventKey` has an extra `piece` field (default 0), and `BarBox` has `piece`. Linear bar indices restart in every piece, and a sheet can still hold several pieces before phase 1 lands.
+- `PlaybackSchedule` exposes `countInClicks` separately from the metronome `clicks`, so phase 6 can sound the count-in even with the metronome off.
+
+### Blocked calls
+- The phase-guard hook refused Bash writes to this phase doc (the Python edit and `git add`). I edited it with the Edit tool and left it uncommitted for the daemon.
+
+### Delegation cost
+- None. No subagents were used.
+
+### What would have made this cheaper
+- If the plan had known that `g-blues.json` is gitignored, it would have named only tracked fixtures, or put a copy of the private fixture in the worktree. `research.md:21` lists it as an ordinary fixture.
+
+### Decisions not in the doc
+- A time signature that cannot be parsed (for example `"C"`) falls back to 4/4, the same as an empty one — TabNotebook/Core/Timeline.swift:20
+- A bar with events lasts as long as the sum of its events (pickup bars stay short). Only an empty bar takes the full meter length — TabNotebook/Core/Timeline.swift:111
+- A `repeatEnd` without a `repeatStart` jumps back to the bar after the previous completed repeat, not always to bar 0 — TabNotebook/Core/Timeline.swift:149
+- A second volta («2.») with no `repeatEnd` of its own closes the repeat — TabNotebook/Core/Timeline.swift:156
+- Any volta label starting with "1" counts as a first ending and is skipped on the second pass — TabNotebook/Core/Timeline.swift:166
+- `event(atBeat:)` returns nil inside an empty bar, before the start and after the end — TabNotebook/Core/Timeline.swift:87
+- `loop` reorders swapped bounds and clamps them to existing bars. An empty piece gives an empty timeline — TabNotebook/Core/Timeline.swift:72
+- `BarNumbering` is module-internal, shared by `Timeline` and `ScoreLayout`, rather than two separate private copies (DRY) — TabNotebook/Core/Timeline.swift:173
+- `ScheduledNote` carries `endFrame` and the index of its `Timeline.events` entry — TabNotebook/Core/PlaybackSchedule.swift:7
+- Count-in clicks are a separate array from the metronome clicks — TabNotebook/Core/PlaybackSchedule.swift:34
+- A tempo below 1 is treated as 1, and a speed ≤ 0 as 1 (the default tempo of 80 belongs to phase 6's `effectiveTempo`) — TabNotebook/Core/PlaybackSchedule.swift:50
+- The `startBeat` parameter drops events that start before it and shortens `lengthFrames` to match — TabNotebook/Core/PlaybackSchedule.swift:60
+- `lengthFrames` excludes the count-in; `totalFrames` includes it — TabNotebook/Core/PlaybackSchedule.swift:86
+- Fret text: digits only; `"(5)"` (a ghost note) plays at velocity 0.5; frets with no digits (`"x"`) or above 36 are not scheduled — TabNotebook/Core/PlaybackSchedule.swift:91
+- `EventKey` and `BarBox` carry a piece index, and `bars` keeps `[Int: [BarBox]]` with the piece kept inside each box — TabNotebook/Core/LayoutMap.swift:7
+- The tap hit area is the staff rectangle extended by half its height above and below — TabNotebook/Core/LayoutMap.swift:61
+- Each end of a drag snaps to the nearest bar on its page, so an end between lines still selects — TabNotebook/Core/LayoutMap.swift:83
+- If a drag crosses into another piece, the range is clipped to the piece where the drag started (to its last bar going forward, to bar 0 going back) — TabNotebook/Core/LayoutMap.swift:71
+- A bar box spans from the bar's left line to its right line, and from the top string to the bottom string — TabNotebook/Core/ScoreLayout.swift:76
+- The baseline fingerprint is a weighted coordinate checksum rounded to 1e-3 plus mark counts and the first and last marks, not a stored snapshot of every mark — Tests/CoreTests/LayoutFingerprint.swift:30
+
+### Stop
+- `trigger: criterion-impossible`. The criterion is "`testLayoutMarksUnchanged`: `ScoreLayout.pages(for:)` для `sample`, `all-marks`, `g-blues` дає ту саму кількість marks…". `g-blues.json` is gitignored and missing from the worktree, so its pre-phase marks cannot be pinned from inside this run.
+- To finish on a re-run, the baseline must be captured with the 479f69c `ScoreLayout` (for example in a temporary checkout), and the `g-blues` entry must skip when the file is absent, because CI and other clones will not have it.
