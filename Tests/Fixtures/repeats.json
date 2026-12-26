@@ -1,0 +1,239 @@
+{
+  "pieces": [
+    {
+      "title": "Репризи",
+      "tempo": 120,
+      "time": "4/4",
+      "footnote": "",
+      "systems": [
+        {
+          "measures": [
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "0"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "1"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "1"
+                    }
+                  ],
+                  "duration": "quarter"
+                }
+              ],
+              "repeatStart": true
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "1"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "0"
+                    }
+                  ],
+                  "duration": "quarter"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "quarter"
+                }
+              ],
+              "volta": "1.",
+              "repeatEnd": true
+            }
+          ]
+        },
+        {
+          "measures": [
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "1"
+                    }
+                  ],
+                  "duration": "quarter"
+                }
+              ],
+              "volta": "2."
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "0"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "0"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "1"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "1"
+                    }
+                  ],
+                  "duration": "quarter"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "0"
+                    }
+                  ],
+                  "duration": "whole"
+                }
+              ],
+              "finalBar": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "questions": []
+}
