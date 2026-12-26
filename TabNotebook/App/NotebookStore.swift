@@ -15,15 +15,25 @@ final class NotebookStore {
     /// Змінюється, коли оновлюється чистий аркуш, щоб екран перечитав файл.
     private(set) var revision = 0
 
-    private let folder: URL
-    private var indexURL: URL { folder.appending(path: "notebook.json") }
+    private let files: NotebookFiles
 
     init(folder: URL = .documentsDirectory.appending(path: "Notebook")) {
-        self.folder = folder
+        files = NotebookFiles(folder: folder)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: indexURL.path) {
-                book = try JSONDecoder().decode(Notebook.self, from: Data(contentsOf: indexURL))
+            if FileManager.default.fileExists(atPath: files.indexURL.path) {
+                let data = try Data(contentsOf: files.indexURL)
+                switch try NotebookMigration.format(of: data) {
+                case .v1:
+                    try migrate(data)
+                case .v2:
+                    book = try JSONDecoder().decode(Notebook.self, from: data)
+                    // Хвости перерваного кроку 5 міграції; якщо не вийде, спробуємо наступного разу.
+                    try? files.sweepLegacyJPEGs()
+                case .newer:
+                    loadError = "Блокнот створено новішою версією застосунку."
+                    return
+                }
             }
         } catch {
             loadError = error.localizedDescription
@@ -32,10 +42,29 @@ final class NotebookStore {
         if !book.seeded { seed() }
     }
 
+    /// Перехід з v1: копія `notebook.v1.json` → фото в `scans/` → нові PDF → атомарний запис v2 → видалення старих фото.
+    /// Збій до запису v2 лишає `notebook.json` v1 недоторканим, і наступний запуск повторює все спочатку.
+    private func migrate(_ data: Data) throws {
+        let result = try NotebookMigration.migrate(v1Data: data)
+        let afterIndex = result.ops.firstIndex { op in
+            if case .writeIndex = op { return true }
+            return false
+        }.map { $0 + 1 } ?? result.ops.count
+        try files.perform(Array(result.ops[..<afterIndex])) {
+            for page in result.notebook.pages where result.rerender.contains(page.id) {
+                guard let sheet = page.sheet else { continue }
+                try PDFRenderer.pdf(sheet: sheet).write(to: files.cleanURL(page.id), options: .atomic)
+            }
+        }
+        book = result.notebook
+        // Крок 5 не критичний: зайві фото в корені прибере `sweepLegacyJPEGs()` під час наступного запуску.
+        try? files.perform(Array(result.ops[afterIndex...]))
+    }
+
     private func seed() {
         do {
             for item in StarterPages.load() {
-                try item.pdf.write(to: cleanURL(item.page.id), options: .atomic)
+                try item.pdf.write(to: files.cleanURL(item.page.id), options: .atomic)
                 book.pages.append(item.page)
             }
             book.seeded = true
@@ -47,12 +76,9 @@ final class NotebookStore {
 
     // MARK: Файли
 
-    func originalURL(_ id: Page.ID) -> URL { folder.appending(path: "\(id.uuidString).jpg") }
-    func cleanURL(_ id: Page.ID) -> URL { folder.appending(path: "\(id.uuidString).pdf") }
-
     private func save() throws {
         guard loadError == nil else { return }
-        try JSONEncoder().encode(book).write(to: indexURL, options: .atomic)
+        try book.encoded().write(to: files.indexURL, options: .atomic)
     }
 
     private func saveOrAlert() {
@@ -60,9 +86,12 @@ final class NotebookStore {
     }
 
     func document(for page: Page, original: Bool) -> PDFDocument? {
-        if page.hasClean, !original { return PDFDocument(url: cleanURL(page.id)) }
-        guard page.hasOriginal, let image = UIImage(contentsOfFile: originalURL(page.id).path) else { return nil }
-        return PDFDocument(data: PDFRenderer.pdf(image: image))
+        if page.hasClean, !original { return PDFDocument(url: files.cleanURL(page.id)) }
+        var seen = Set<Scan.ID>()
+        let images = page.sources.map(\.scanID).filter { seen.insert($0).inserted }
+            .compactMap { UIImage(contentsOfFile: files.scanURL($0).path) }
+        guard !images.isEmpty else { return nil }
+        return PDFDocument(data: PDFRenderer.pdf(images: images))
     }
 
     // MARK: Сторінки
@@ -75,15 +104,19 @@ final class NotebookStore {
         saveOrAlert()
     }
 
-    /// Додає фото як нові сторінки. Якщо ключ збережено, одразу перемальовує їх на А4.
+    /// Додає фото одним пакетом: на кожне фото скан і сторінку-заглушку. Якщо ключ збережено,
+    /// одразу перемальовує їх на А4; скан з K п'єсами стає K сторінками.
     @discardableResult
     func add(_ images: [UIImage]) -> Page.ID? {
         var added: [Page.ID] = []
+        let importID = UUID()
         do {
             for image in images {
                 guard let jpeg = image.notebookJPEG() else { continue }
-                let page = Page(title: "Сторінка \(book.pages.count + 1)", hasOriginal: true)
-                try jpeg.write(to: originalURL(page.id), options: .atomic)
+                let scan = Scan(importID: importID, importIndex: added.count)
+                try files.writeScan(jpeg, id: scan.id)
+                book.scans.append(scan)
+                let page = Page(title: "Сторінка \(book.pages.count + 1)", sources: [ScanRef(scanID: scan.id, pieceIndex: 0, systems: nil)])
                 book.pages.append(page)
                 added.append(page.id)
             }
@@ -115,13 +148,21 @@ final class NotebookStore {
         saveOrAlert()
     }
 
+    /// Видаляє сторінку, її чистий аркуш і треки, а фото — лише коли на нього більше ніхто не посилається.
     func delete(_ id: Page.ID) {
+        // Без прочитаного блокнота кожен скан здавався б зайвим.
+        guard loadError == nil, let page = page(id) else { return }
         book.pages.removeAll { $0.id == id }
+        book.dropUnreferencedScans()
         failures[id] = nil
         do {
             try save()
-            try? FileManager.default.removeItem(at: originalURL(id))
-            try? FileManager.default.removeItem(at: cleanURL(id))
+            // Файли — після запису індексу: збій лишить зайвий файл, а не посилання на відсутній.
+            try? files.removeUnreferencedScans(in: book)
+            try? FileManager.default.removeItem(at: files.cleanURL(id))
+            for track in page.backtracks {
+                try? FileManager.default.removeItem(at: files.audioURL(track.id, ext: track.fileExtension))
+            }
         } catch {
             alert = "Не вдалося видалити сторінку: \(error.localizedDescription)"
         }
@@ -136,7 +177,7 @@ final class NotebookStore {
     }
 
     func recognize(_ id: Page.ID, correction: String? = nil) async {
-        guard let page = page(id), page.hasOriginal, !working.contains(id), let key = Keychain.apiKey else { return }
+        guard let page = page(id), let source = page.sources.first, !working.contains(id), let key = Keychain.apiKey else { return }
         working.insert(id)
         failures[id] = nil
         // Дає трохи часу завершити, якщо застосунок згорнули.
@@ -146,11 +187,31 @@ final class NotebookStore {
             UIApplication.shared.endBackgroundTask(background)
         }
         do {
-            let jpeg = try Data(contentsOf: originalURL(id))
+            let jpeg = try Data(contentsOf: files.scanURL(source.scanID))
             let sheet = try await Recognizer.sheet(jpeg: jpeg, key: key, current: correction == nil ? nil : page.sheet, correction: correction)
-            guard self.page(id) != nil else { return } // видалили, поки чекали
-            try PDFRenderer.pdf(sheet: sheet).write(to: cleanURL(id), options: .atomic)
-            update(id) { $0.apply(sheet) }
+            guard let current = self.page(id), let index = book.pages.firstIndex(where: { $0.id == id }) else { return } // видалили, поки чекали
+            if current.piece == nil {
+                // Заглушка стає K композиціями на тому самому місці змісту; перша зберігає її id.
+                let pages = Page.pages(from: sheet, scan: source.scanID, replacing: current)
+                for page in pages {
+                    if let clean = page.sheet { try PDFRenderer.pdf(sheet: clean).write(to: files.cleanURL(page.id), options: .atomic) }
+                }
+                book.pages.replaceSubrange(index...index, with: pages)
+                saveOrAlert()
+            } else {
+                // Повторне читання вже розпізнаної композиції: беремо її п'єсу з відповіді.
+                let target = sheet.pieces.count > 1 && sheet.pieces.indices.contains(source.pieceIndex) ? source.pieceIndex : 0
+                guard sheet.pieces.indices.contains(target) else {
+                    failures[id] = "Claude не знайшов нот на фото."
+                    return
+                }
+                let piece = sheet.pieces[target]
+                try PDFRenderer.pdf(sheet: Sheet(pieces: [piece], questions: sheet.questions)).write(to: files.cleanURL(id), options: .atomic)
+                update(id) { page in
+                    page.apply(piece: piece, questions: sheet.questions)
+                    if !page.sources.isEmpty { page.sources[0].systems = 0..<piece.systems.count }
+                }
+            }
             revision += 1
         } catch {
             failures[id] = error.localizedDescription
