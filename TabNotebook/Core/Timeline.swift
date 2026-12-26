@@ -117,7 +117,8 @@ public struct Timeline: Equatable, Sendable {
         self.bars = bars
     }
 
-    /// Такти в лінійному порядку разом з вихідними координатами: позиція в масиві — лінійний індекс (`BarNumbering`).
+    /// Такти в лінійному порядку разом з вихідними координатами: позиція в масиві — лінійний індекс,
+    /// той самий, що `Piece.barIndex`/`Page.barIndex` і `Piece.firstBars`.
     private static func linearBars(_ piece: Piece) -> [SourceBar] {
         piece.systems.enumerated().flatMap { s, system in
             system.measures.enumerated().map { SourceBar(system: s, index: $0, measure: $1) }
@@ -164,19 +165,5 @@ public struct Timeline: Equatable, Sendable {
 
     private static func isFirstVolta(_ measure: Measure) -> Bool {
         measure.volta.trimmingCharacters(in: .whitespaces).hasPrefix("1")
-    }
-}
-
-/// Лінійний індекс такту — наскрізний номер через `piece.systems` у вихідному порядку, разом з порожніми
-/// системами (вони дають 0 тактів). Внутрішній помічник модуля, а не API `Piece`/`Page`, щоб не конфліктувати
-/// з гілкою A; фаза 8 замінить його спільним `Page.barIndex`.
-enum BarNumbering {
-    /// Лінійний індекс першого такту кожної системи `piece.systems`.
-    static func firstBars(of piece: Piece) -> [Int] {
-        var next = 0
-        return piece.systems.map { system in
-            defer { next += system.measures.count }
-            return next
-        }
     }
 }

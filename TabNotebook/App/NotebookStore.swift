@@ -34,6 +34,8 @@ final class NotebookStore {
                     book = try JSONDecoder().decode(Notebook.self, from: data)
                     // Хвости перерваного кроку 5 міграції; якщо не вийде, спробуємо наступного разу.
                     try? files.sweepLegacyJPEGs()
+                    // Аудіо без власника після збою між копією й записом індексу (SC-23, інваріант 3).
+                    try? files.removeUnreferencedAudio(in: book)
                 case .newer:
                     loadError = "Блокнот створено новішою версією застосунку."
                     return
@@ -138,7 +140,8 @@ final class NotebookStore {
         return added.first
     }
 
-    func edit(_ id: Page.ID, title: String, tags: [String], note: String) {
+    /// `tempo == nil` лишає темп як є; інше значення, відмінне від поточного, іде через `setTempo` (перемальовує PDF).
+    func edit(_ id: Page.ID, title: String, tags: [String], note: String, tempo: Int? = nil) {
         update(id) { page in
             let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
             if !title.isEmpty, title != page.title {
@@ -148,6 +151,104 @@ final class NotebookStore {
             page.tags = tags
             page.note = note
         }
+        if let tempo, let current = page(id)?.piece?.tempo, Playback.clampedTempo(tempo) != current {
+            setTempo(id, bpm: tempo)
+        }
+    }
+
+    // MARK: Темп і цикли
+
+    /// Темп від користувача (D-7): друкується на аркуші, тож PDF перемальовується, а `revision` росте.
+    /// Повторне розпізнавання цей темп не змінює. Той самий темп, уже позначений `user`, нічого не робить.
+    func setTempo(_ id: Page.ID, bpm: Int) {
+        guard let index = book.pages.firstIndex(where: { $0.id == id }), let piece = book.pages[index].piece else { return }
+        guard piece.tempo != Playback.clampedTempo(bpm) || piece.tempoSource != .user else { return }
+        var edited = book
+        edited.pages[index].setTempo(bpm)
+        commit(edited, PageEdit(rerender: [id], removed: [], droppedLoops: [], droppedScans: []), failure: "Не вдалося змінити темп")
+    }
+
+    /// Зберігає виділені такти циклом з назвою (D-8). `nil`, якщо назва порожня чи такти поза п'єсою.
+    @discardableResult
+    func saveLoop(_ id: Page.ID, name: String, bars: ClosedRange<Int>) -> LoopRange? {
+        var saved: LoopRange?
+        update(id) { saved = $0.addLoop(name: name, firstBar: bars.lowerBound, lastBar: bars.upperBound) }
+        return saved
+    }
+
+    func renameLoop(_ id: Page.ID, loop: LoopRange.ID, to name: String) {
+        update(id) { $0.renameLoop(loop, to: name) }
+    }
+
+    func deleteLoop(_ id: Page.ID, loop: LoopRange.ID) {
+        update(id) { $0.removeLoop(loop) }
+    }
+
+    // MARK: Бектреки (D-9, D-11)
+
+    /// Файл треку для програвача.
+    func audioURL(_ track: Backtrack) -> URL { files.audioURL(track) }
+
+    /// Копіює вибраний у «Файлах» трек у `audio/<id>.<ext>` і додає його до сторінки: назва — ім'я файлу
+    /// без розширення, темп — темп композиції, такт 1 на 0 с. Перший трек стає активним.
+    /// Якщо індекс не записався, копія видаляється, щоб не лишити файл без власника.
+    func importBacktrack(_ id: Page.ID, url: URL) {
+        guard loadError == nil, let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
+        let ext = url.pathExtension.lowercased()
+        guard Backtrack.fileExtensions.contains(ext) else {
+            alert = "Цей формат не підтримується. Підходять файли mp3, m4a, wav і aac."
+            return
+        }
+        let bpm = book.pages[index].piece.map(Playback.effectiveTempo(piece:)) ?? Playback.defaultTempo
+        let name = url.deletingPathExtension().lastPathComponent
+        let track = Backtrack(name: name.isEmpty ? "Трек" : name, fileExtension: ext, offsetSeconds: 0, bpm: Double(bpm))
+        // Файл з «Файлів» доступний лише між start/stop, інакше копіювання падає з помилкою доступу.
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            try files.copyAudio(from: url, for: track)
+        } catch {
+            alert = "Не вдалося додати трек: \(error.localizedDescription)"
+            return
+        }
+        let previous = book
+        book.pages[index].addBacktrack(track)
+        do {
+            try save()
+        } catch {
+            book = previous
+            try? files.removeAudio(track)
+            alert = "Не вдалося зберегти трек: \(error.localizedDescription)"
+        }
+    }
+
+    /// Прибирає трек зі сторінки, а після запису індексу — його файл. Активний трек скидає вибір на «Без треку».
+    func deleteBacktrack(_ id: Page.ID, track: Backtrack.ID) {
+        guard loadError == nil, let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
+        let previous = book
+        guard let removed = book.pages[index].removeBacktrack(track) else { return }
+        do {
+            try save()
+        } catch {
+            book = previous
+            alert = "Не вдалося видалити трек: \(error.localizedDescription)"
+            return
+        }
+        try? files.removeAudio(removed)
+    }
+
+    /// `nil` — «Без треку».
+    func setActiveBacktrack(_ id: Page.ID, track: Backtrack.ID?) {
+        update(id) { $0.setActiveBacktrack(track) }
+    }
+
+    func renameBacktrack(_ id: Page.ID, track: Backtrack.ID, to name: String) {
+        update(id) { $0.renameBacktrack(track, to: name) }
+    }
+
+    /// Зберігає вирівнювання з `BacktrackAlignView`.
+    func alignBacktrack(_ id: Page.ID, track: Backtrack.ID, bpm: Double, offset: Double) {
+        update(id) { $0.align(track, bpm: bpm, offset: offset) }
     }
 
     func move(from source: IndexSet, to destination: Int) {
@@ -169,9 +270,8 @@ final class NotebookStore {
             // Файли — після запису індексу: збій лишить зайвий файл, а не посилання на відсутній.
             try? files.removeUnreferencedScans(in: book)
             try? FileManager.default.removeItem(at: files.cleanURL(id))
-            for track in page.backtracks {
-                try? FileManager.default.removeItem(at: files.audioURL(track.id, ext: track.fileExtension))
-            }
+            try? files.removeAudio(for: page)
+            try? files.removeUnreferencedAudio(in: book)
         } catch {
             alert = "Не вдалося видалити сторінку: \(error.localizedDescription)"
         }
@@ -278,6 +378,7 @@ final class NotebookStore {
 
     /// Малює нові PDF, записує індекс, а вже потім прибирає файли зниклих сторінок і скани без посилань.
     /// Якщо запис не вдався, блокнот і PDF повертаються до попереднього стану.
+    @discardableResult
     private func commit(_ edited: Notebook, _ change: PageEdit, failure: String) -> Bool {
         guard loadError == nil else { return false }
         let previous = book
@@ -302,6 +403,8 @@ final class NotebookStore {
         }
         for id in change.removed { try? FileManager.default.removeItem(at: files.cleanURL(id)) }
         try? files.removeUnreferencedScans(in: book)
+        // Об'єднання й розділення переносять треки, а не видаляють; перевірка лише ловить сиріт (SC-23).
+        try? files.removeUnreferencedAudio(in: book)
         revision += 1
         return true
     }

@@ -9,6 +9,9 @@ import Observation
 ///
 /// Виділення тактів (`selection`, D-8) грається по колу: `Timeline.loop` → `PlaybackSchedule.loop` →
 /// `PlaybackRenderer(loop: true)`. Поки виділення є, `beat` рахується в долях циклу (`cursorTimeline`).
+///
+/// Активний бектрек (D-3, D-9) грає з тим самим стартом, що й ноти: `TrackPlan` рахується з `Backtrack.trackTime`
+/// поточної долі, а в циклі — з `Backtrack.segment` кола від першого входження першого такту виділення.
 @MainActor
 @Observable
 final class PlaybackController {
@@ -19,6 +22,7 @@ final class PlaybackController {
     struct Volumes: Equatable {
         var notes: Float = 1
         var metronome: Float = 0.8
+        var track: Float = 1
     }
 
     private(set) var state: State = .idle
@@ -49,7 +53,10 @@ final class PlaybackController {
     var countIn = false
     /// Гучності джерел; діють одразу, без перебудови.
     var volumes = Volumes() {
-        didSet { renderer?.gains = gains }
+        didSet {
+            renderer?.gains = gains
+            engine?.trackVolume = volumes.track
+        }
     }
     /// Текст останньої помилки аудіорушія, `nil` — усе гаразд.
     var failure: String?
@@ -59,6 +66,11 @@ final class PlaybackController {
     private(set) var tempo = Playback.defaultTempo
     /// Темп записаний в аркуші (а не `Playback.defaultTempo`).
     private(set) var tempoSpecified = false
+    /// Грає лише трек від 0 с (`auditionTrack`, вирівнювання тапами).
+    private(set) var auditioning = false
+    /// Трек, що грає з нотами; `nil` — «Без треку».
+    private(set) var track: Backtrack?
+    @ObservationIgnored private var trackURL: URL?
 
     @ObservationIgnored private var piece: Piece?
     @ObservationIgnored private var timeline: Timeline?
@@ -85,10 +97,16 @@ final class PlaybackController {
         return bar.bar + 1
     }
 
-    /// Підставляє п'єсу сторінки: `page.sheet?.pieces.first`. Нова п'єса зупиняє програвання.
+    /// Підставляє п'єсу сторінки: `page.sheet?.pieces.first`. Нова п'єса зупиняє програвання;
+    /// та сама п'єса з іншим темпом (`NotebookStore.setTempo`) лише міняє темп (`applyTempo`).
     func load(sheet: Sheet?) {
         let next = sheet?.pieces.first
         guard next != piece || timeline == nil else { return }
+        if let next, let current = piece, timeline != nil, Self.differsOnlyInTempo(next, current) {
+            piece = next
+            applyTempo(of: next)
+            return
+        }
         stop()
         selection = nil
         // Зняття виділення переносить позицію за старими Timeline; нова п'єса завжди починається з початку.
@@ -98,8 +116,66 @@ final class PlaybackController {
         unavailableReason = Playback.unavailableReason(sheet: sheet)
         timeline = next.map(Timeline.init(piece:))
         tempo = next.map(Playback.effectiveTempo(piece:)) ?? Playback.defaultTempo
-        tempoSpecified = (next?.tempo ?? 0) > 0
+        tempoSpecified = next.map { !Playback.needsTempoPrompt(piece: $0) } ?? false
     }
+
+    /// Новий темп тієї самої п'єси. Під час гри розклад перебудовується від поточної долі (і в циклі виділення),
+    /// без відліку; позиція рахується ще за старим темпом, тож береться до зміни.
+    private func applyTempo(of piece: Piece) {
+        tempoSpecified = !Playback.needsTempoPrompt(piece: piece)
+        let next = Playback.effectiveTempo(piece: piece)
+        guard next != tempo else { return }
+        if isActive { tick() }
+        let wasActive = isActive
+        if wasActive { halt() }
+        tempo = next
+        if wasActive { start(from: beat, countIn: false) }
+    }
+
+    private static func differsOnlyInTempo(_ a: Piece, _ b: Piece) -> Bool {
+        var a = a
+        a.tempo = b.tempo
+        a.tempoSource = b.tempoSource
+        return a == b
+    }
+
+    /// Активний трек сторінки (або `nil`). Зміна треку, його темпу чи такту 1 під час гри перебудовує розклад
+    /// від поточної долі, без відліку.
+    func setTrack(_ backtrack: Backtrack?, url: URL?) {
+        let next = url == nil ? nil : backtrack
+        guard next != track || url != trackURL else { return }
+        if isActive { tick() }
+        let wasActive = isActive
+        if wasActive { halt() }
+        track = next
+        trackURL = next == nil ? nil : url
+        if wasActive { start(from: beat, countIn: false) }
+    }
+
+    /// Грає лише трек від 0 с без зміни швидкості й без нот: під нього користувач тапає такт 1 (D-11).
+    func auditionTrack() {
+        guard let url = trackURL else { return }
+        if isActive { pause() }
+        halt()
+        let engine = engine ?? makeEngine()
+        engine.trackVolume = volumes.track
+        do {
+            try engine.start(nil, track: TrackPlan(url: url, startTime: 0, rate: 1, leadIn: 0))
+        } catch {
+            failure = "Не вдалося увімкнути трек: \(error.localizedDescription)"
+            return
+        }
+        failure = nil
+        auditioning = true
+    }
+
+    func stopAudition() {
+        guard auditioning else { return }
+        halt()
+    }
+
+    /// Секунда треку, яку чути зараз, під час `auditionTrack`.
+    var trackTime: TimeInterval? { auditioning ? engine?.trackTime : nil }
 
     func togglePlay() {
         isActive ? pause() : play()
@@ -180,8 +256,9 @@ final class PlaybackController {
             : PlaybackSchedule.make(timeline: timeline, tempo: tempo, speed: speed,
                                     sampleRate: PlaybackEngine.sampleRate, countIn: countIn, startBeat: beat)
         let renderer = PlaybackRenderer(schedule: schedule, gains: gains, metronome: metronome, loop: looping)
+        engine.trackVolume = volumes.track
         do {
-            try engine.start(renderer)
+            try engine.start(renderer, track: trackPlan(from: beat, schedule: schedule))
         } catch {
             failure = "Не вдалося увімкнути звук: \(error.localizedDescription)"
             state = .idle
@@ -197,8 +274,25 @@ final class PlaybackController {
         startTimer()
     }
 
+    /// Що грати з активного треку від долі `beat` курсорного Timeline (D-3): секунда треку цієї долі
+    /// і швидкість `tempo · speed / bpm`. У циклі доля перекладається в повний прохід від першого входження
+    /// першого такту виділення, а коло треку — `Backtrack.segment` (SC-26). Трек звучить після відліку.
+    private func trackPlan(from beat: Double, schedule: PlaybackSchedule) -> TrackPlan? {
+        guard let track, let url = trackURL, track.bpm > 0 else { return nil }
+        let rate = track.rate(tempo: tempo, speed: speed)
+        let leadIn = Double(schedule.countInFrames) / schedule.sampleRate
+        if let loopTimeline, let selection, let timeline,
+           let beats = Backtrack.loopBeats(timeline: timeline, loop: loopTimeline, firstBar: selection.lowerBound) {
+            let lap = track.segment(firstBeat: beats.lowerBound, lastBeat: beats.upperBound)
+            return TrackPlan(url: url, startTime: track.trackTime(beat: beats.lowerBound + beat), rate: rate,
+                             leadIn: leadIn, loopStart: lap.start, loopDuration: lap.duration)
+        }
+        return TrackPlan(url: url, startTime: track.trackTime(beat: beat), rate: rate, leadIn: leadIn)
+    }
+
     /// Зупиняє звук і таймер, не змінюючи `state` і `beat`.
     private func halt() {
+        auditioning = false
         timer?.invalidate()
         timer = nil
         engine?.stop()
@@ -246,7 +340,10 @@ final class PlaybackController {
 
     private func makeEngine() -> PlaybackEngine {
         let engine = PlaybackEngine()
-        engine.onInterruption = { [weak self] in self?.pause() }
+        engine.onInterruption = { [weak self] in
+            self?.pause()
+            self?.stopAudition()
+        }
         self.engine = engine
         return engine
     }

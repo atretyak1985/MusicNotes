@@ -38,10 +38,17 @@ public struct Sheet: Codable, Equatable, Sendable {
     }
 }
 
+/// Звідки темп п'єси (D-7): з розпізнавання чи від користувача. `user` захищає `tempo` від повторного розпізнавання.
+public enum TempoSource: String, Codable, Sendable {
+    case recognized, user
+}
+
 public struct Piece: Codable, Equatable, Sendable {
     public var title: String
     /// 0, якщо темп не вказаний.
     public var tempo: Int
+    /// Кодується лише як `user`: розпізнаний темп не додає ключа, тож `ClaudeProtocol.schema` його не знає.
+    public var tempoSource: TempoSource
     public var time: String
     public var footnote: String
     public var systems: [System]
@@ -50,10 +57,12 @@ public struct Piece: Codable, Equatable, Sendable {
     /// Остання вправа фото обривається й продовжується на наступному. Лише з відповіді Claude: не кодується.
     public var continuesOnNext: Bool
 
-    public init(title: String, tempo: Int = 0, time: String = "4/4", footnote: String = "", systems: [System],
+    public init(title: String, tempo: Int = 0, tempoSource: TempoSource = .recognized, time: String = "4/4",
+                footnote: String = "", systems: [System],
                 continuesFromPrevious: Bool = false, continuesOnNext: Bool = false) {
         self.title = title
         self.tempo = tempo
+        self.tempoSource = tempoSource
         self.time = time
         self.footnote = footnote
         self.systems = systems
@@ -61,12 +70,15 @@ public struct Piece: Codable, Equatable, Sendable {
         self.continuesOnNext = continuesOnNext
     }
 
-    enum CodingKeys: String, CodingKey { case title, tempo, time, footnote, systems, continuesFromPrevious, continuesOnNext }
+    enum CodingKeys: String, CodingKey {
+        case title, tempo, tempoSource, time, footnote, systems, continuesFromPrevious, continuesOnNext
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         tempo = try c.decodeIfPresent(Int.self, forKey: .tempo) ?? 0
+        tempoSource = try c.decodeIfPresent(TempoSource.self, forKey: .tempoSource) ?? .recognized
         time = try c.decodeIfPresent(String.self, forKey: .time) ?? ""
         footnote = try c.decodeIfPresent(String.self, forKey: .footnote) ?? ""
         systems = try c.decode([System].self, forKey: .systems)
@@ -75,13 +87,30 @@ public struct Piece: Codable, Equatable, Sendable {
     }
 
     /// Прапорці продовження пропускаються: вони потрібні лише під час імпорту і не входять у `notebook.json`.
+    /// `tempoSource` пишеться лише для `user`, тож закодована розпізнана п'єса має ті самі ключі, що й схема.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(title, forKey: .title)
         try c.encode(tempo, forKey: .tempo)
+        if tempoSource == .user { try c.encode(tempoSource, forKey: .tempoSource) }
         try c.encode(time, forKey: .time)
         try c.encode(footnote, forKey: .footnote)
         try c.encode(systems, forKey: .systems)
+    }
+
+    /// Лінійний індекс першого такту кожної системи. Порожня система дає 0 тактів, але свій елемент має.
+    /// Ця нумерація спільна для `Page.barIndex`, `Timeline` і `ScoreLayout`.
+    public var firstBars: [Int] {
+        var next = 0
+        return systems.map { system in
+            defer { next += system.measures.count }
+            return next
+        }
+    }
+
+    /// Наскрізний індекс такту `measure` системи `system`. `system == systems.count` дає загальну кількість тактів.
+    public func barIndex(system: Int, measure: Int) -> Int {
+        systems.prefix(max(0, system)).reduce(0) { $0 + $1.measures.count } + measure
     }
 }
 
