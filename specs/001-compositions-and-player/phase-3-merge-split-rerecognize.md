@@ -1,5 +1,5 @@
 # Phase 3 — «Об'єднати», «Розділити» й повторне розпізнавання з кількох фото
-Status: Pending
+Status: In progress
 **Covers:** SC-4, SC-5, SC-21
 **Repo:** `MusicNotes` · **Branch:** `feat/merge-split` · **Depends on:** 2 · **Estimate:** 1d
 **Depends on decisions:** D-1, D-2, D-8, D-9, D-10
@@ -77,14 +77,14 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 
 ## Acceptance Criteria
 
-- [ ] `Tests/CoreTests/MergeSplitTests.swift` містить `testSC4_` і `testSC21_`, і `swift test --filter MergeSplitTests` проходить
-- [ ] `testSC4_splitAtSystemK`: сторінка з 5 системами при k = 2 дає частини з 2 і 3 системами, а `merged` повертає 5 систем у вихідному порядку (`==` масивів)
-- [ ] `testSC21_splitDropsCrossingLoop`: цикл через межу є в `droppedLoops`, цикл у другій частині має `firstBar`/`lastBar`, зменшені на `barK`
-- [ ] `Tests/CoreTests/RecognitionRequestTests.swift` містить `testSC5_`: тіло для 2 фото має 2 image-блоки в порядку `sources` і текст із назвою цільової п'єси
-- [ ] `testSC5_reRecognitionTouchesOnlyTargetPage`: інша сторінка, що посилається на той самий скан, лишається `==` до і після
-- [ ] Тест без сиріт: після merge і split на тимчасовій теці кількість файлів у `scans/` дорівнює кількості `Notebook.scans`
-- [ ] `swift test` проходить повністю, зокрема наявний `testRequestBody`
-- [ ] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
+- [x] `Tests/CoreTests/MergeSplitTests.swift` містить `testSC4_` і `testSC21_`, і `swift test --filter MergeSplitTests` проходить
+- [x] `testSC4_splitAtSystemK`: сторінка з 5 системами при k = 2 дає частини з 2 і 3 системами, а `merged` повертає 5 систем у вихідному порядку (`==` масивів)
+- [x] `testSC21_splitDropsCrossingLoop`: цикл через межу є в `droppedLoops`, цикл у другій частині має `firstBar`/`lastBar`, зменшені на `barK`
+- [x] `Tests/CoreTests/RecognitionRequestTests.swift` містить `testSC5_`: тіло для 2 фото має 2 image-блоки в порядку `sources` і текст із назвою цільової п'єси
+- [x] `testSC5_reRecognitionTouchesOnlyTargetPage`: інша сторінка, що посилається на той самий скан, лишається `==` до і після
+- [x] Тест без сиріт: після merge і split на тимчасовій теці кількість файлів у `scans/` дорівнює кількості `Notebook.scans`
+- [x] `swift test` проходить повністю, зокрема наявний `testRequestBody`
+- [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
 - [ ] [MANUAL] Кроки B.4 і B.5 з `quickstart.md` (SC-4, SC-5) пройдено на симуляторі iPhone 18 Pro
 - [ ] [LAND] PR фази злито в main
 
@@ -130,4 +130,92 @@ risks: ["ScanRef ranges wrong after split", "multi-image request too long"]
 confidence: 0.65
 ```
 
+```yaml
+kind: posterior
+written_at: 2026-12-26T17:15:00Z
+areas: [TabNotebook/Core, TabNotebook/App, Tests/CoreTests]
+files: [TabNotebook/Core/Notebook.swift, TabNotebook/Core/Loops.swift, TabNotebook/Core/ClaudeProtocol.swift, TabNotebook/App/Recognizer.swift, TabNotebook/App/NotebookStore.swift, TabNotebook/App/PageView.swift, Tests/CoreTests/MergeSplitTests.swift, Tests/CoreTests/RecognitionRequestTests.swift]
+size_band: L
+duration_band: 90m-4h
+outcome: done
+risks: ["ScanRef ranges wrong after split", "re-recognized piece with a different system count leaves stale ScanRef ranges", "NotebookStore is UIKit-bound, so merge/split/re-recognition must also exist as Notebook-level Core functions to be testable by swift test", "same scan referenced twice after split→merge would send a duplicate image"]
+confidence: 0.7
+```
+
 ## Completion Report
+
+**Status:** every executable criterion is done. `[MANUAL]` (quickstart B.4/B.5 on the iPhone 18 Pro simulator) and `[LAND]` are left for the operator.
+
+**What shipped**
+- Core, `TabNotebook/Core/Loops.swift`: `LoopRange.shifted(by:)` and `LoopRange.split(_:at:) -> (first, second, dropped)`.
+- Core, `TabNotebook/Core/Notebook.swift`:
+  - `Page`: `systemCount`, `barIndex(system:measure:)`, `merged(with:)`, `split(atSystem:) -> SplitResult?` (`first`, `second`, `droppedLoops`) and `applyRecognized(piece:questions:) -> [LoopRange]`.
+  - `Page.scanOrder` (unique scans in row order) and `Page.recognitionTarget`.
+  - `Notebook`: `canMerge`, `merge`, `split(_:atSystem:)` and `reRecognize(_:sheet:target:)`. Each returns what changed (`PageEdit`: pages to rerender, removed pages, dropped loops, dropped scans), so the store logic can be tested without UIKit.
+- Core, `TabNotebook/Core/ClaudeProtocol.swift`:
+  - `Target`.
+  - `body(images:target:current:correction:)`: image blocks in `sources` order, then one text block that follows the contract wording.
+  - `body(jpeg:current:correction:)` is now a wrapper that produces the same prompt as before.
+  - `pick(_:for:)`: one piece → that piece; more → the title match (`Page.fold`), otherwise the first; none → `nil`, which becomes `Failure.noTabs` in `reRecognize`.
+- App, `TabNotebook/App/Recognizer.swift`: `sheet(images:target:key:current:correction:)`. The single-photo `sheet(jpeg:…)` is now a wrapper.
+- App, `TabNotebook/App/NotebookStore.swift`:
+  - `notice`.
+  - `merge(_:)` and `split(_:atSystem:)` make no network call. Both go through `commit`: render PDFs → save the index → delete the removed page's PDF → `removeUnreferencedScans`. A failed save restores the previous notebook and PDFs.
+  - `recognize`: a placeholder still takes the single-photo + `Stitcher` path. A recognized page sends all of its scans with its `Target`, and only that page changes.
+- App, `TabNotebook/App/PageView.swift`:
+  - New menu actions «Об'єднати з наступною» (`rectangle.stack.badge.plus`) and «Розділити» (`scissors`).
+  - New `SplitView` sheet with one «Розділити перед рядком N» button per row.
+  - A «Увага» alert shows `store.notice`.
+  - Merge is disabled on the last page, when either page is unrecognized, or while either page is being recognized. Split is disabled when the page has fewer than 2 systems, or while it is being recognized.
+- Tests:
+  - `Tests/CoreTests/MergeSplitTests.swift` (12 tests): `testSC4_mergeConcatenatesSystemsAndSources`, `testSC4_splitAtSystemK`, `testSC4_mergeThenSplitRoundTrip`, `testSC21_mergeShiftsLoops`, `testSC21_splitDropsCrossingLoop`, plus orphan-scan, boundary and refusal tests.
+  - `Tests/CoreTests/RecognitionRequestTests.swift` (8 tests): `testSC5_bodyCarriesAllImagesInOrder`, `testSC5_pickMatchesTargetTitle`, `testSC5_reRecognitionTouchesOnlyTargetPage`, the correction body, the wrapper prompt, target counting, the `noTabs` throw, and resizing of `applyRecognized` sources and loops.
+
+**Commits**
+- `ef41998` feat(core): merge, split and multi-image re-recognition of compositions
+- `087d26e` feat(app): merge and split actions, multi-image re-recognition
+- This document is not in either commit. The phase-guard hook blocks `git add` on it, so it is left uncommitted for the daemon's end-of-run commit.
+
+**Verification**
+- `swift test` → `Executed 99 tests, with 0 failures (0 unexpected)`. This includes the existing `CoreTests.testRequestBody`, which passed unchanged.
+- `swift test --filter "MergeSplitTests|RecognitionRequestTests|testRequestBody"` → 21 tests, 0 failures.
+- `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` → `** BUILD SUCCEEDED **`, with no warnings in the touched files. The untracked `build/` folder that xcodebuild created was deleted afterwards.
+
+**IDs satisfied:** SC-4, SC-5, SC-21. D-1: compositions keep their `sources` and the shared scan registry. D-2: re-recognition uses `Target`, and the response schema is unchanged. D-8: loops are moved by linear bar index. D-9: on merge the tracks are combined, on split they stay in the first part, and no audio file is deleted. D-10: deletion is strict — scan files are removed only after the index is saved, and only when unreferenced, and an orphan-scan test covers it.
+
+**Deviations**
+- `Page.split(atSystem:)` returns `SplitResult?` instead of `SplitResult`. It returns `nil` when `k` is outside `1..<systemCount` or the page has no piece, so a bad index cannot crash the app.
+- `LoopRange.split(at:)` is a static `LoopRange.split(_ loops:, at:)`, because it works on an array of loops, not a single one.
+- The Notebook-level `merge`, `split`, `reRecognize` and `PageEdit` are additions. Without them the store logic would only exist in the UIKit-bound `NotebookStore`, which `swift test` cannot exercise.
+- `Stitcher.reread` and `Stitcher.firstPart` are no longer called by the store, because a recognized page now always sends all of its scans. They stay in Core with their existing tests.
+
+**Where reality diverged:** size and duration matched the forecast. The risk that actually needed work was the posterior's second one: when a multi-photo re-read returns a different number of systems, the `ScanRef` ranges become stale. `applyRecognized` now resizes the ranges.
+
+**Known limitation:** merging two pieces from the same scan (different `pieceIndex`) gives a page whose target is only the first piece on that photo. Re-reading it would return only that piece. This case is not handled.
+
+**Blocked calls:** two, both from the phase-guard hook and both on this document. It refused a `python3` write, so all edits were made with the Edit tool instead. It also refused `git add`, so the daemon commits the document.
+
+**Delegation cost:** none. No subagents were used.
+
+**What would have made this cheaper:** the doc could have said up front that the store is UIKit-only, so "re-recognition touches only the target page" and "no orphans" must be proved through Core-level Notebook functions.
+
+**Decisions not in the doc**
+- Merge joins adjacent ScanRefs that have the same scan and `pieceIndex` and contiguous ranges into one ref, so split→merge restores the original `sources` and no image is sent twice — TabNotebook/Core/Notebook.swift:321
+- Merged `hasClean` = either page's `hasClean`; a missing piece on `self` takes `next.piece` — TabNotebook/Core/Notebook.swift:317
+- Merged note joins only the non-empty notes with "\n" — TabNotebook/Core/Notebook.swift:333
+- Split keeps `questions`, `note`, `knownChords`/`knownTempos`, `titleEdited` and `createdAt` in the first part; the second part gets a copy of `tags`, the original `createdAt`, `hasClean = true`, and an unchanged piece title/tempo/time — TabNotebook/Core/Notebook.swift:375
+- A ScanRef that crosses the split boundary has `continuesOnNext` cleared on its first-part copy — TabNotebook/Core/Notebook.swift:362
+- A ScanRef with `systems == nil` goes to the first part on split — TabNotebook/Core/Notebook.swift:349
+- `applyRecognized` resizes source ranges: each source keeps its count, any growth goes to the last source, and any shrink is taken from the end (empty ranges allowed) — TabNotebook/Core/Notebook.swift:401
+- Merge requires both pages to be recognized (`piece != nil`); this excludes placeholders and ready-PDF pages — TabNotebook/Core/Notebook.swift:428
+- Target title is the handwritten `piece.title`, falling back to the page title; `imageCount` counts unique scans — TabNotebook/Core/Notebook.swift:301
+- One-photo variant of the Target prompt, because the contract wording ("послідовні сторінки… продовжується на наступних") assumes ≥ 2 photos — TabNotebook/Core/ClaudeProtocol.swift:96
+- Ukrainian plural for the photo count ("послідовні сторінки" for 2–4, "послідовних сторінок" otherwise) — TabNotebook/Core/ClaudeProtocol.swift:106
+- With a target, the correction prompt says «Поверни всю вправу» instead of «сторінку» — TabNotebook/Core/ClaudeProtocol.swift:133
+- The re-recognition notice text for loops beyond the new end: «Цикл «X» виходив за кінець п'єси після повторного розпізнавання й видалений.» — TabNotebook/App/NotebookStore.swift:245
+- Merge/split are refused while either page is being recognized, so an in-flight response cannot land on a page that no longer exists — TabNotebook/App/NotebookStore.swift:262
+- Redirects that pointed at the removed page now point at the merged page — TabNotebook/App/NotebookStore.swift:266
+- A failed index save rolls back the notebook and re-renders or deletes the PDFs it touched — TabNotebook/App/NotebookStore.swift:292
+- Several dropped loops are shown in one alert, one line each — TabNotebook/App/NotebookStore.swift:312
+- The merge button is also disabled when the next page is unrecognized or busy — TabNotebook/App/PageView.swift:72
+- The split sheet lists rows 2…systemCount (row N → system index N−1) — TabNotebook/App/PageView.swift:141
