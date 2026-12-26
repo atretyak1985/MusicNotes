@@ -115,6 +115,40 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: PlaybackRenderer.init(schedule:gains:metronome:loop:)
+    evidence: TabNotebook/Core/PlaybackRenderer.swift:99
+  - id: Timeline.loop(piece:firstBar:lastBar:)
+    evidence: TabNotebook/Core/Timeline.swift:68
+  - id: LayoutMap.hit(at:page:)
+    evidence: TabNotebook/Core/LayoutMap.swift:59
+  - id: LayoutMap.bars(from:to:)
+    evidence: TabNotebook/Core/LayoutMap.swift:68
+  - id: LayoutMap.boxes(bar:piece:)
+    evidence: TabNotebook/Core/LayoutMap.swift:49
+  - id: EventKey.init(piece:system:measure:event:)
+    evidence: TabNotebook/Core/LayoutMap.swift:13
+  - id: ScheduledNote.frame/endFrame (var)
+    evidence: TabNotebook/Core/PlaybackSchedule.swift:5
+  - id: Playback.beat(startBeat:framesRendered:...)
+    evidence: TabNotebook/Core/PlaybackRenderer.swift:36
+drift: []
+checked_callers:
+  - TabNotebook/App/PageView.swift:27
+source: daemon
+written_at: "2026-12-26T18:51:36Z"
+```
+
 ## Forecast
 
 ```yaml
