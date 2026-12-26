@@ -100,19 +100,21 @@ final class CoreTests: XCTestCase {
     }
 
     func testRecognitionKeepsEditedTitle() {
-        let sheet = Sheet(pieces: [Piece(title: "A", systems: []), Piece(title: "B", systems: [])])
+        let piece = Piece(title: "A", systems: [])
         var page = Page(title: "Нова сторінка")
-        page.apply(sheet)
-        XCTAssertEqual(page.title, "A, B")
+        page.apply(piece: piece, questions: [])
+        XCTAssertEqual(page.title, "A")
         page.title = "Моє"; page.titleEdited = true
-        page.apply(sheet)
+        page.apply(piece: Piece(title: "B", systems: []), questions: [])
         XCTAssertEqual(page.title, "Моє")
     }
 
     func testNotebookRoundTrip() throws {
-        let book = Notebook(pages: [Page(title: "G", sheet: try fixture("sample"))], seeded: true)
+        let sample = try fixture("sample")
+        let book = Notebook(pages: [Page(title: "G", piece: sample.pieces[0], questions: sample.questions)], seeded: true)
         let back = try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(book))
         XCTAssertEqual(back.pages[0].sheet, book.pages[0].sheet)
+        XCTAssertEqual(back.version, 2)
         XCTAssertTrue(back.seeded)
     }
 

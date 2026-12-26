@@ -1,6 +1,38 @@
 import Foundation
 
-/// Сторінка блокнота. Файли (рукопис і чистий аркуш) лежать поруч і названі за `id`.
+/// Посилання композиції на скан-джерело.
+public struct ScanRef: Codable, Equatable, Sendable {
+    public var scanID: UUID
+    /// Індекс п'єси в розпізнаному `Sheet.pieces` цього скана (0 для заглушки).
+    public var pieceIndex: Int
+    /// Системи композиції, що прийшли з цього скана. `nil`, поки скан не розпізнано.
+    public var systems: Range<Int>?
+
+    public init(scanID: UUID, pieceIndex: Int = 0, systems: Range<Int>? = nil) {
+        self.scanID = scanID
+        self.pieceIndex = pieceIndex
+        self.systems = systems
+    }
+}
+
+/// Фото рукопису. Файл — `scans/<id>.jpg`; одне фото можуть ділити кілька сторінок.
+public struct Scan: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    /// Пакет імпорту (одне сканування чи один вибір фото).
+    public var importID: UUID
+    /// Порядок фото в пакеті.
+    public var importIndex: Int
+    public var createdAt: Date
+
+    public init(id: UUID = UUID(), importID: UUID, importIndex: Int, createdAt: Date = Date()) {
+        self.id = id
+        self.importID = importID
+        self.importIndex = importIndex
+        self.createdAt = createdAt
+    }
+}
+
+/// Сторінка блокнота — одна композиція. Чистий аркуш лежить у `<id>.pdf`, фото — у сканах із `sources`.
 public struct Page: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var title: String
@@ -9,36 +41,113 @@ public struct Page: Codable, Identifiable, Equatable, Sendable {
     public var createdAt: Date
     public var tags: [String]
     public var note: String
-    public var hasOriginal: Bool
     public var hasClean: Bool
-    public var sheet: Sheet?
+    /// `nil` для заглушки, фото без розпізнавання чи готового PDF.
+    public var piece: Piece?
+    /// Місця цієї п'єси, які варто звірити з рукописом.
+    public var questions: [String]
+    /// Скани-джерела в порядку рядків. Порожньо для стартових PDF.
+    public var sources: [ScanRef]
     /// Для аркушів, доданих готовим PDF, де немає розпізнаних нот.
     public var knownChords: [String]
     public var knownTempos: [Int]
+    public var loops: [LoopRange]
+    public var backtracks: [Backtrack]
+    /// `nil` — «Без треку».
+    public var activeBacktrackID: UUID?
 
     public init(id: UUID = UUID(), title: String, titleEdited: Bool = false, createdAt: Date = Date(),
-                tags: [String] = [], note: String = "", hasOriginal: Bool = false, hasClean: Bool = false,
-                sheet: Sheet? = nil, knownChords: [String] = [], knownTempos: [Int] = []) {
+                tags: [String] = [], note: String = "", hasClean: Bool = false,
+                piece: Piece? = nil, questions: [String] = [], sources: [ScanRef] = [],
+                knownChords: [String] = [], knownTempos: [Int] = [],
+                loops: [LoopRange] = [], backtracks: [Backtrack] = [], activeBacktrackID: UUID? = nil) {
         self.id = id
         self.title = title
         self.titleEdited = titleEdited
         self.createdAt = createdAt
         self.tags = tags
         self.note = note
-        self.hasOriginal = hasOriginal
         self.hasClean = hasClean
-        self.sheet = sheet
+        self.piece = piece
+        self.questions = questions
+        self.sources = sources
         self.knownChords = knownChords
         self.knownTempos = knownTempos
+        self.loops = loops
+        self.backtracks = backtracks
+        self.activeBacktrackID = activeBacktrackID
     }
 
+    enum CodingKeys: String, CodingKey {
+        case id, title, titleEdited, createdAt, tags, note, hasClean, piece, questions, sources
+        case knownChords, knownTempos, loops, backtracks, activeBacktrackID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        titleEdited = try c.decodeIfPresent(Bool.self, forKey: .titleEdited) ?? false
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        hasClean = try c.decodeIfPresent(Bool.self, forKey: .hasClean) ?? false
+        piece = try c.decodeIfPresent(Piece.self, forKey: .piece)
+        questions = try c.decodeIfPresent([String].self, forKey: .questions) ?? []
+        sources = try c.decodeIfPresent([ScanRef].self, forKey: .sources) ?? []
+        knownChords = try c.decodeIfPresent([String].self, forKey: .knownChords) ?? []
+        knownTempos = try c.decodeIfPresent([Int].self, forKey: .knownTempos) ?? []
+        loops = try c.decodeIfPresent([LoopRange].self, forKey: .loops) ?? []
+        backtracks = try c.decodeIfPresent([Backtrack].self, forKey: .backtracks) ?? []
+        activeBacktrackID = try c.decodeIfPresent(UUID.self, forKey: .activeBacktrackID)
+    }
+
+    public var hasOriginal: Bool { !sources.isEmpty }
+    /// Одна п'єса у вигляді аркуша: на ньому працюють `ScoreLayout`, перевірка ритму й PDF.
+    public var sheet: Sheet? { piece.map { Sheet(pieces: [$0], questions: questions) } }
     public var chords: [String] { sheet?.chords ?? knownChords }
     public var tempos: [Int] { sheet?.tempos ?? knownTempos }
+    /// Кількість тактів у всіх системах п'єси.
+    public var barCount: Int { piece?.systems.reduce(0) { $0 + $1.measures.count } ?? 0 }
 
-    public mutating func apply(_ sheet: Sheet) {
-        self.sheet = sheet
+    public mutating func apply(piece: Piece, questions: [String]) {
+        self.piece = piece
+        self.questions = questions
         hasClean = true
-        if !titleEdited, !sheet.titles.isEmpty { title = sheet.titles.joined(separator: ", ") }
+        let name = piece.title.trimmingCharacters(in: .whitespaces)
+        if !titleEdited, !name.isEmpty { title = name }
+    }
+
+    /// Назва `index`-ї з `count > 1` композицій, що походять з однієї сторінки чи скана з назвою `base`.
+    static func title(base: String, edited: Bool, piece: Piece, index: Int, count: Int) -> String {
+        let name = piece.title.trimmingCharacters(in: .whitespaces)
+        if edited { return "\(base) · \(name.isEmpty ? String(index + 1) : name)" }
+        return name.isEmpty ? "\(base) (\(index + 1)/\(count))" : name
+    }
+
+    /// Розпізнаний скан з K п'єсами замінює заглушку K сторінками. Перша бере `id`, теги й нотатку заглушки,
+    /// щоб відкрита сторінка не загубилась; решта отримують нові `id`.
+    public static func pages(from sheet: Sheet, scan: UUID, replacing placeholder: Page) -> [Page] {
+        guard !sheet.pieces.isEmpty else {
+            var page = placeholder
+            page.questions = sheet.questions
+            return [page]
+        }
+        let count = sheet.pieces.count
+        return sheet.pieces.enumerated().map { index, piece in
+            var page = index == 0 ? placeholder
+                : Page(title: placeholder.title, titleEdited: placeholder.titleEdited, createdAt: placeholder.createdAt)
+            page.sources = [ScanRef(scanID: scan, pieceIndex: index, systems: 0..<piece.systems.count)]
+            if count > 1 {
+                page.title = title(base: placeholder.title, edited: placeholder.titleEdited, piece: piece, index: index, count: count)
+                page.piece = piece
+                page.questions = sheet.questions
+                page.hasClean = true
+            } else {
+                page.apply(piece: piece, questions: sheet.questions)
+            }
+            return page
+        }
     }
 
     /// Кожне слово запиту має знайтися в назві, акордах, темпі, тегах або нотатці.
@@ -60,13 +169,48 @@ public struct Page: Codable, Identifiable, Equatable, Sendable {
 }
 
 public struct Notebook: Codable, Equatable, Sendable {
+    public static let currentVersion = 2
+
+    public var version: Int
     public var pages: [Page]
+    /// Реєстр фото, на які посилаються `pages[*].sources`.
+    public var scans: [Scan]
     /// Стартові аркуші вже додано; після видалення вони не повертаються.
     public var seeded: Bool
 
-    public init(pages: [Page] = [], seeded: Bool = false) {
+    public init(pages: [Page] = [], scans: [Scan] = [], seeded: Bool = false) {
+        self.version = Self.currentVersion
         self.pages = pages
+        self.scans = scans
         self.seeded = seeded
+    }
+
+    enum CodingKeys: String, CodingKey { case version, pages, scans, seeded }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
+        pages = try c.decodeIfPresent([Page].self, forKey: .pages) ?? []
+        scans = try c.decodeIfPresent([Scan].self, forKey: .scans) ?? []
+        seeded = try c.decodeIfPresent(Bool.self, forKey: .seeded) ?? false
+    }
+
+    /// Вміст `notebook.json`. Ключі відсортовано, щоб той самий блокнот завжди давав ті самі байти.
+    public func encoded() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(self)
+    }
+
+    public func scan(_ id: Scan.ID) -> Scan? { scans.first { $0.id == id } }
+
+    /// Прибирає з реєстру скани, на які не посилається жодна сторінка. Файли видаляє `NotebookFiles`.
+    @discardableResult
+    public mutating func dropUnreferencedScans() -> [Scan] {
+        let used = Set(pages.flatMap(\.sources).map(\.scanID))
+        let dropped = scans.filter { !used.contains($0.id) }
+        scans.removeAll { !used.contains($0.id) }
+        return dropped
     }
 
     public func number(of id: Page.ID) -> Int? { pages.firstIndex { $0.id == id }.map { $0 + 1 } }

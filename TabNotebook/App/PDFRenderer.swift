@@ -15,15 +15,17 @@ enum PDFRenderer {
         }
     }
 
-    /// Фото рукопису, вписане в аркуш А4.
-    static func pdf(image: UIImage) -> Data {
+    /// Фото рукопису, кожне вписане в окремий аркуш А4, у заданому порядку.
+    static func pdf(images: [UIImage]) -> Data {
         UIGraphicsPDFRenderer(bounds: page).pdfData { context in
-            context.beginPage()
             let area = page.insetBy(dx: 14, dy: 14)
-            let scale = min(area.width / image.size.width, area.height / image.size.height)
-            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            image.draw(in: CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2,
-                                  width: size.width, height: size.height))
+            for image in images where image.size.width > 0 && image.size.height > 0 {
+                context.beginPage()
+                let scale = min(area.width / image.size.width, area.height / image.size.height)
+                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                image.draw(in: CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2,
+                                      width: size.width, height: size.height))
+            }
         }
     }
 
