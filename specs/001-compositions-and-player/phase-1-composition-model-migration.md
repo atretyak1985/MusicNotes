@@ -128,6 +128,52 @@ stop_if:
   - a v1 field from contracts/notebook-json-v2.md cannot be mapped without losing data
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: NotebookMigration.migrate(v1Data:)
+    evidence: TabNotebook/Core/Migration.swift:32
+  - id: FileOp.copy/writeIndex/remove
+    evidence: TabNotebook/Core/NotebookFiles.swift:4
+  - id: Page.pages(from:scan:replacing:)
+    evidence: TabNotebook/Core/Notebook.swift:128
+  - id: Notebook.dropUnreferencedScans
+    evidence: TabNotebook/Core/Notebook.swift:208
+  - id: NotebookFiles.removeUnreferencedScans(in:)
+    evidence: TabNotebook/Core/NotebookFiles.swift:71
+  - id: NotebookFiles.sweepLegacyJPEGs
+    evidence: TabNotebook/Core/NotebookFiles.swift:80
+  - id: PDFRenderer.pdf(images:)
+    evidence: TabNotebook/App/PDFRenderer.swift:19
+  - id: Sheet.init(pieces:questions:)
+    evidence: TabNotebook/Core/Score.swift:9
+drift: []
+checked_callers:
+  - TabNotebook/App/PageView.swift:36
+  - TabNotebook/App/PageView.swift:49
+  - TabNotebook/App/PageView.swift:54
+  - TabNotebook/App/PageView.swift:59
+  - TabNotebook/App/PageView.swift:82
+  - TabNotebook/App/PageView.swift:104
+  - TabNotebook/App/PageView.swift:169
+  - TabNotebook/App/PageView.swift:189
+  - TabNotebook/App/RootView.swift:19
+  - TabNotebook/App/RootView.swift:87
+  - TabNotebook/App/RootView.swift:124
+  - TabNotebook/App/RootView.swift:132
+  - TabNotebook/App/StarterPages.swift:33
+source: daemon
+written_at: "2026-12-26T15:04:24Z"
+```
+
 ## Forecast
 
 ```yaml
