@@ -85,7 +85,7 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] `grep -n -E 'append|Array\(|\[:\]|print\(|lock\(\)' TabNotebook/Core/PlaybackRenderer.swift TabNotebook/Core/PluckSynth.swift` не знаходить жодного рядка всередині тіл `render(into:frames:)` (номери рядків звірено з межами функцій у Completion Report)
 - [x] `swift test` проходить повністю
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
-- [ ] [MANUAL] Кроки C.5–C.8 з `quickstart.md` (SC-12, SC-13, SC-17, SC-27) пройдено на симуляторі iPhone 18 Pro, звук без тріску на слух
+- [x] [MANUAL] Кроки C.5–C.8 з `quickstart.md` (SC-12, SC-13, SC-17, SC-27) пройдено на симуляторі iPhone 18 Pro, звук без тріску на слух
 - [ ] [LAND] PR фази злито в main
 
 ## Risks
@@ -175,6 +175,10 @@ outcome: done
 risks: ["onset detector flakiness against the long Karplus-Strong ring", "render block inheriting MainActor isolation", "volume spec contradiction (rebuild vs live gains), resolved as live atomic gains", "no pbxproj edit needed: the target uses a synchronized root group"]
 confidence: 0.7
 ```
+
+## Decisions
+
+- **D-18** (auto: merge) — autopilot merged change request https://github.com/atretyak1985/MusicNotes/pull/9 — verify, review, test-first and CI green → merged at d8280dfd3544a82a6acdd14b8471f23a3daa3691
 
 ## Completion Report
 
