@@ -98,6 +98,7 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         pdfView.bringSubviewToFront(self)
         observeScrolling(in: pdfView)
         disableTextSelection(in: pdfView)
+        waitForDoubleTap(in: pdfView)
         refresh()
     }
 
@@ -260,10 +261,6 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.cancelsTouchesInView = false
         tap.delegate = self
-        // Подвійний тап PDFView масштабує аркуш: одинарний тап чекає, поки той не впізнається.
-        for case let double as UITapGestureRecognizer in recognizers(in: pdfView) where double.numberOfTapsRequired == 2 {
-            tap.require(toFail: double)
-        }
         let press = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
         press.minimumPressDuration = 0.3
         press.delegate = self
@@ -271,6 +268,15 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         pdfView.addGestureRecognizer(press)
         self.tap = tap
         longPress = press
+    }
+
+    /// Подвійний тап PDFView масштабує аркуш: одинарний тап чекає, поки той не впізнається. Повторюється на кожному
+    /// `attach`, бо PDFKit може перебудувати свої жести після зміни документа; повторний `require(toFail:)` безпечний.
+    private func waitForDoubleTap(in pdfView: PDFView) {
+        guard let tap else { return }
+        for case let double as UITapGestureRecognizer in recognizers(in: pdfView) where double.numberOfTapsRequired == 2 {
+            tap.require(toFail: double)
+        }
     }
 
     /// Вимикає власні довгі натискання PDFView (вибір тексту), щоб вони не перехоплювали виділення тактів.

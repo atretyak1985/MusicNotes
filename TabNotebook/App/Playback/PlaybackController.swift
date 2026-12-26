@@ -91,6 +91,9 @@ final class PlaybackController {
         guard next != piece || timeline == nil else { return }
         stop()
         selection = nil
+        // Зняття виділення переносить позицію за старими Timeline; нова п'єса завжди починається з початку.
+        beat = 0
+        startBeat = 0
         piece = next
         unavailableReason = Playback.unavailableReason(sheet: sheet)
         timeline = next.map(Timeline.init(piece:))
