@@ -157,6 +157,30 @@ source: daemon
 written_at: "2026-12-26T16:38:02Z"
 ```
 
+```yaml
+kind: review
+round: 2
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves:
+  - R1-1
+ids:
+  - id: Stitcher.reread(_:piece:questions:)
+    evidence: TabNotebook/Core/Stitch.swift:69
+  - id: Stitcher.firstPart(of:)
+    evidence: TabNotebook/Core/Stitch.swift:60
+  - id: Page.apply(piece:questions:)
+    evidence: TabNotebook/Core/Notebook.swift:136
+drift: []
+checked_callers:
+  - TabNotebook/App/NotebookStore.swift:202
+  - TabNotebook/App/NotebookStore.swift:236
+source: daemon
+written_at: "2026-12-26T16:42:32Z"
+```
+
 ## Forecast
 
 ```yaml
