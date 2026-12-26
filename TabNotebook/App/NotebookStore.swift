@@ -34,6 +34,8 @@ final class NotebookStore {
                     book = try JSONDecoder().decode(Notebook.self, from: data)
                     // Хвости перерваного кроку 5 міграції; якщо не вийде, спробуємо наступного разу.
                     try? files.sweepLegacyJPEGs()
+                    // Аудіо без власника після збою між копією й записом індексу (SC-23, інваріант 3).
+                    try? files.removeUnreferencedAudio(in: book)
                 case .newer:
                     loadError = "Блокнот створено новішою версією застосунку."
                     return

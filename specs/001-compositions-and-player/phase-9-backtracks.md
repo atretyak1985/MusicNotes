@@ -1,5 +1,5 @@
 # Phase 9 — Бектреки: імпорт, вирівнювання, синхронна гра
-Status: Pending
+Status: In progress
 **Covers:** SC-13, SC-22, SC-23, SC-24, SC-25, SC-26
 **Repo:** `MusicNotes` · **Branch:** `feat/backtracks` · **Depends on:** 8 · **Estimate:** 1.5d
 **Depends on decisions:** D-3, D-9, D-11, D-10
@@ -80,11 +80,11 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 
 ## Acceptance Criteria
 
-- [ ] `Tests/CoreTests/BacktrackTests.swift` містить `testSC22_`, `testSC23_`, `testSC24_`, `testSC25_`, `testSC26_`, і `swift test --filter BacktrackTests` проходить
-- [ ] `testSC23_deletingTrackAndPageLeavesNoAudioFiles`: після видалення треку, а потім сторінки, тека `audio/` у тимчасовому каталозі порожня (`contentsOfDirectory.count == 0`)
-- [ ] `testSC24_alignmentStepsChangeValuesByStep`: +10 мс → `offset + 0.010`, −0.1 → `bpm − 0.1` (точність 1e-9)
-- [ ] `testSC25_trackAndNotesNeverDrift`: максимальна розбіжність за 300 долей < 0.001 с при speed 1.0 і 0.7
-- [ ] `testSC26_loopSegmentStartsAtFirstBarTrackTime`: `segment.start == offset + firstBeat · 60 / bpm`
+- [x] `Tests/CoreTests/BacktrackTests.swift` містить `testSC22_`, `testSC23_`, `testSC24_`, `testSC25_`, `testSC26_`, і `swift test --filter BacktrackTests` проходить
+- [x] `testSC23_deletingTrackAndPageLeavesNoAudioFiles`: після видалення треку, а потім сторінки, тека `audio/` у тимчасовому каталозі порожня (`contentsOfDirectory.count == 0`)
+- [x] `testSC24_alignmentStepsChangeValuesByStep`: +10 мс → `offset + 0.010`, −0.1 → `bpm − 0.1` (точність 1e-9)
+- [x] `testSC25_trackAndNotesNeverDrift`: максимальна розбіжність за 300 долей < 0.001 с при speed 1.0 і 0.7
+- [x] `testSC26_loopSegmentStartsAtFirstBarTrackTime`: `segment.start == offset + firstBeat · 60 / bpm`
 - [ ] `swift test` проходить повністю
 - [ ] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
 - [ ] [MANUAL] Розділ E з `quickstart.md` (SC-22, SC-23, SC-24, SC-26) пройдено на симуляторі iPhone 18 Pro
@@ -134,6 +134,18 @@ duration_band: 90m-4h
 outcome: done
 risks: ["device sync > 50 ms", "security-scoped import", "time-pitch artifacts"]
 confidence: 0.55
+```
+
+```yaml
+kind: posterior
+written_at: 2026-12-26T19:45:00Z
+areas: [TabNotebook/Core, TabNotebook/App, TabNotebook/App/Playback, Tests/CoreTests]
+files: [TabNotebook/Core/Backtrack.swift, TabNotebook/Core/Notebook.swift, TabNotebook/Core/NotebookFiles.swift, TabNotebook/App/NotebookStore.swift, TabNotebook/App/Playback/PlaybackEngine.swift, TabNotebook/App/Playback/PlaybackController.swift, TabNotebook/App/Playback/TransportBar.swift, TabNotebook/App/Playback/TrackMenu.swift, TabNotebook/App/Playback/BacktrackAlignView.swift, Tests/CoreTests/BacktrackTests.swift]
+size_band: L
+duration_band: 90m-4h
+outcome: done
+risks: ["host-time gate in the source-node render block must keep framesRendered semantics (cursor logic is out of scope)", "AVAudioUnitTimePitch latency is only approximately compensated, so device sync is checkable only by [MANUAL]", "loop over a repeat sign: straight loop vs track that plays the repeat", "xcodeproj uses synchronized folders, so new files need no edit of the protected pbxproj"]
+confidence: 0.65
 ```
 
 ## Completion Report
