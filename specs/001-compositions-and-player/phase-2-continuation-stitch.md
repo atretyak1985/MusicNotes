@@ -1,5 +1,5 @@
 # Phase 2 — Прапорці продовження й автосклеювання під час імпорту
-Status: Pending
+Status: Done
 **Covers:** SC-1, SC-2
 **Repo:** `MusicNotes` · **Branch:** `feat/continuation-stitch` · **Depends on:** 1 · **Estimate:** 1d
 **Depends on decisions:** D-1, D-2, D-10
@@ -75,13 +75,13 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 
 ## Acceptance Criteria
 
-- [ ] `Tests/CoreTests/StitchTests.swift` містить `testSC1_` і `testSC2_`, і `swift test --filter StitchTests` проходить
-- [ ] `testSC2_continuedPieceIsStitched`: хвіст має `piece.systems.count` = сума систем обох частин, `sources.count == 2`, назва — з `continued-a.json`
-- [ ] `testSC2_noStitchAcrossImports`: ті самі фікстури з різним `importID` дають 2 окремі сторінки
-- [ ] `testSchemaRequiresContinuationFlags`: `required` схеми piece містить `"continuesFromPrevious"` і `"continuesOnNext"`
-- [ ] `grep -c "continuesFromPrevious" TabNotebook/Core/ClaudeProtocol.swift` повертає щонайменше `2` (схема + інструкція)
-- [ ] `swift test` проходить повністю, зокрема наявний `testRequestBody`
-- [ ] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
+- [x] `Tests/CoreTests/StitchTests.swift` містить `testSC1_` і `testSC2_`, і `swift test --filter StitchTests` проходить
+- [x] `testSC2_continuedPieceIsStitched`: хвіст має `piece.systems.count` = сума систем обох частин, `sources.count == 2`, назва — з `continued-a.json`
+- [x] `testSC2_noStitchAcrossImports`: ті самі фікстури з різним `importID` дають 2 окремі сторінки
+- [x] `testSchemaRequiresContinuationFlags`: `required` схеми piece містить `"continuesFromPrevious"` і `"continuesOnNext"`
+- [x] `grep -c "continuesFromPrevious" TabNotebook/Core/ClaudeProtocol.swift` повертає щонайменше `2` (схема + інструкція)
+- [x] `swift test` проходить повністю, зокрема наявний `testRequestBody`
+- [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
 - [ ] [MANUAL] Кроки B.1 і B.3 з `quickstart.md` (SC-1, SC-2) пройдено з ключем Claude API на реальних фото
 - [ ] [LAND] PR фази злито в main
 
@@ -127,4 +127,60 @@ risks: ["encoded flags break testRequestBody", "placeholder redirect loses selec
 confidence: 0.7
 ```
 
+```yaml
+kind: posterior
+written_at: 2026-12-26T16:40:00Z
+areas: [TabNotebook/Core, TabNotebook/App, Tests/CoreTests, Tests/Fixtures]
+files: [TabNotebook/Core/Stitch.swift, TabNotebook/Core/ClaudeProtocol.swift, TabNotebook/Core/Score.swift, TabNotebook/Core/Notebook.swift, TabNotebook/App/NotebookStore.swift, Tests/CoreTests/StitchTests.swift, Tests/Fixtures/continued-a.json, Tests/Fixtures/continued-b.json, Tests/Fixtures/two-pieces.json]
+size_band: M
+duration_band: 30-90m
+outcome: done
+risks: ["encoded flags break testRequestBody", "ScanRef.continuesOnNext changes notebook.json bytes unless encoded only when true", "pieceIndex of non-stitched rest pages must be offset by 1", "a bare Page cannot reveal its import, so the tail lookup lives in a pure Stitcher.previousTail(for:in:)"]
+confidence: 0.75
+```
+
 ## Completion Report
+
+**Status:** every executable criterion is ticked. [MANUAL] B.1/B.3 with real photos and [LAND] are left for the operator.
+
+**What shipped (SC-1, SC-2; D-1, D-2; D-10 strict)**
+- `TabNotebook/Core/Score.swift`: `Piece.continuesFromPrevious` and `Piece.continuesOnNext` decode with `decodeIfPresent ?? false`. A custom `encode(to:)` writes only the five original keys, so `testRequestBody` stays green and `notebook.json` never stores the flags.
+- `TabNotebook/Core/ClaudeProtocol.swift`: the piece schema has both boolean properties and lists them in `required`. `instructions` carries the contract paragraph verbatim; a test checks the full text.
+- `TabNotebook/Core/Notebook.swift`: added `ScanRef.continuesOnNext: Bool`. It is additive: decoded with `decodeIfPresent ?? false` and encoded only when `true`.
+- `TabNotebook/Core/Stitch.swift` (new): `StitchResult { updatedTail, newPages }` and `Stitcher.attach(_:scan:placeholder:previousTail:)`, which follows README item 6. It also adds a pure `Stitcher.previousTail(for:in:)`: the last page whose `sources` end with the scan at `importIndex - 1` of the same `importID`.
+- `TabNotebook/App/NotebookStore.swift`: for a placeholder, `recognize` now calls `Stitcher` and re-renders the PDFs of both the new pages and the tail, then does `revision += 1`. When the whole scan is appended, it removes the placeholder and records `redirect[placeholder] = tail`. `page(_:)` follows `redirect`, so `RootView` is unchanged. `recognize` is now `@discardableResult … -> Page.ID?` and returns the page to show.
+- Tests: `Tests/CoreTests/StitchTests.swift` (10 tests) and the fixtures `continued-a.json`, `continued-b.json`, `two-pieces.json`.
+
+**Commits:** `ecb8cd3` feat(core): continuation flags in recognition contract and Stitcher · `f1410a7` feat(app): stitch continued pieces when a placeholder is recognized. The phase-doc edits are committed by the daemon, because the phase-guard hook blocks `git add` of this doc from Bash.
+
+**Verification**
+- `swift test --filter StitchTests` → `Executed 10 tests, with 0 failures (0 unexpected)`
+- `swift test` → `Executed 75 tests, with 0 failures (0 unexpected) in 0.179 (0.189) seconds`. `testRequestBody` passed.
+- `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` → `** BUILD SUCCEEDED **`
+- `grep -c "continuesFromPrevious" TabNotebook/Core/ClaudeProtocol.swift` → `3`
+
+**Deviations**
+- The signature has the documented 4 parameters, but `attach` cannot tell a tail's import from a bare `Page`. The import and order check therefore lives in `Stitcher.previousTail(for:in:)`, which the Store and the tests both use. `attach` itself checks only "tail is recognised" (`piece != nil`) and the flag rule.
+- `testSC2_noStitchAcrossImports`: `continued-b.json` has two pieces, as the contract requires. Across imports the result is therefore 3 pages, and parts A and B are on **2 separate pages**. The test asserts exactly that and also checks the total of 3.
+- `testOldFixturesDecodeWithFalseFlags` uses `sample`, `all-marks`, `blues-shuffle` and `repeats`. `g-blues.json`, which the contract names, does not exist in `Tests/Fixtures`.
+- Extra tests beyond the doc: `testSC2_wholeScanStitchedRemovesPlaceholder`, `testSC2_untitledFirstPieceJoinsTailThatContinues`, `testSC2_tailIsLastPageOfPreviousScan`, `testScanRefDecodesWithoutContinuationFlag`.
+- `NotebookStore.delete` resolves `redirect` and drops redirect entries that point at the deleted page. This is a small change outside `recognize`, needed so that deleting through a redirected id works.
+
+**Decisions not in the doc**
+- `ScanRef.continuesOnNext` is encoded only when `true`, and `systems` stays `encodeIfPresent` as the synthesized coder did, so existing `notebook.json` bytes are unchanged — TabNotebook/Core/Notebook.swift:37
+- `ScanRef.pieceIndex` now decodes with a default of `0` (the synthesized decoder required it) — TabNotebook/Core/Notebook.swift:26
+- After a stitch, the tail's new `ScanRef.continuesOnNext` is set only when the appended piece is the scan's only piece — TabNotebook/Core/Stitch.swift:44
+- `sheet.questions` is appended to the tail and also copied to the rest pages, as `Page.pages(from:)` already does — TabNotebook/Core/Stitch.swift:45
+- Rest pages get `pieceIndex` offset by 1 so it matches the real index in the scan — TabNotebook/Core/Stitch.swift:63
+- Only the scan's last page records `continuesOnNext` from its piece — TabNotebook/Core/Stitch.swift:66
+- A fully stitched scan with zero remaining pieces returns `newPages = []`. An unstitched empty scan keeps the placeholder with the questions (existing behaviour) — TabNotebook/Core/Stitch.swift:53
+- If a placeholder's scan is missing from the registry, the Store falls back to `Page.pages(from:)` — TabNotebook/App/NotebookStore.swift:209
+- `recognize` resolves `redirect` first, so re-reading via a stale selection targets the tail — TabNotebook/App/NotebookStore.swift:189
+- `redirect` is in memory only and not persisted — TabNotebook/App/NotebookStore.swift:220
+- `delete` drops redirect entries that point at the deleted page — TabNotebook/App/NotebookStore.swift:161
+
+**Blocked calls:** the phase-guard hook rejected one Python write and one `git add` on this phase doc. I switched to the Edit tool and left the doc for the daemon to commit.
+**Delegation cost:** none; no subagents were used.
+**What would have made this cheaper:** a `Stitcher` signature in the doc that carries the previous scan (or the notebook), plus a note that the doc may only be edited through the Edit tool.
+
+**Where reality diverged:** the work matched the forecast in size and files. The only addition was the pure `previousTail(for:in:)` helper, which the forecast risk had already predicted.
