@@ -138,6 +138,10 @@ risks: ["Tests/Fixtures/g-blues.json named by testLayoutMarksUnchanged does not 
 confidence: 0.75
 ```
 
+## Decisions
+
+- **D-13** (stop: criterion-impossible) — Tests/Fixtures/g-blues.json is gitignored and absent from this worktree, so its pre-phase layout marks cannot be pinned from inside the run; blues-shuffle.json was pinned in its place. → accept-blues-shuffle-substitute — autopilot: Tests/Fixtures/g-blues.json is deliberately gitignored by the operator (.gitignore: "Ноти лишаються тільки на цьому Mac"), so no tracked test can pin it without contradicting that choice; the criterion named it by mistake (research.md:21 listed it as an ordinary fixture). The run pinned the synthetic, tracked blues-shuffle.json plus sample and all-marks against the untouched 479f69c ScoreLayout before any layout edit, and a mutation check (min(16)->min(15.9)) proved the test fails on a layout change, so the criterion intent — no layout regression from LayoutMap — is met. Residual gap: the real g-blues layout is not regression-checked by tests; it stays covered by the manual quickstart pass.
+
 ## Completion Report
 
 **Status:** blocked on one criterion. 7 of 8 executable criteria are ticked. `testLayoutMarksUnchanged` pins `sample`, `all-marks` and a substitute for `g-blues`, because the real `Tests/Fixtures/g-blues.json` is gitignored and does not exist in this worktree (see the stop block below).
