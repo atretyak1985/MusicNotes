@@ -41,6 +41,7 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(try NotebookMigration.format(of: Data(#"{"version":2,"pages":[],"scans":[],"seeded":true}"#.utf8)), .v2)
         XCTAssertEqual(try NotebookMigration.format(of: Data(#"{"version":3,"pages":[]}"#.utf8)), .newer(3))
         XCTAssertEqual(try NotebookMigration.format(of: Data(#"{"pages":[],"seeded":true}"#.utf8)), .v1)
+        XCTAssertEqual(try NotebookMigration.format(of: Data(#"{"version":1,"pages":[]}"#.utf8)), .v1)
         XCTAssertThrowsError(try NotebookMigration.format(of: Data("not json".utf8)))
     }
 

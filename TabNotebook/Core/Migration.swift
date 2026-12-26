@@ -22,7 +22,8 @@ public enum NotebookMigration {
     public static func format(of data: Data) throws -> NotebookFormat {
         struct Probe: Decodable { var version: Int? }
         // Без `version` це v1: його сторінки завжди мають `hasOriginal`, а порожній v1 переходить без змін.
-        guard let version = try JSONDecoder().decode(Probe.self, from: data).version else { return .v1 }
+        guard let version = try JSONDecoder().decode(Probe.self, from: data).version,
+              version >= Notebook.currentVersion else { return .v1 }
         return version > Notebook.currentVersion ? .newer(version) : .v2
     }
 
