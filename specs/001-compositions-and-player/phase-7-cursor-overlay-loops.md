@@ -1,5 +1,5 @@
 # Phase 7 — Курсор, автоскрол і виділення циклу на аркуші
-Status: Pending
+Status: In progress
 **Covers:** SC-9, SC-10, SC-11, SC-18, SC-19
 **Repo:** `MusicNotes` · **Branch:** `feat/cursor-overlay` · **Depends on:** 6 · **Estimate:** 1.5d
 **Depends on decisions:** D-4, D-8, D-10
@@ -75,13 +75,13 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 
 ## Acceptance Criteria
 
-- [ ] `Tests/CoreTests/CursorGeometryTests.swift` містить `testSC9_`, `testSC10_`, `testSC11_`, `testSC18_`, `testSC19_`, і `swift test --filter CursorGeometryTests` проходить
-- [ ] `testSC11_cursorRectSitsOnSoundingEvent`: |x курсора − `EventBox.x`| ≤ 0.5 pt для кожної події `sample.json`, а `pdfRect` для А4 дає `y' = 841.89 − y − h`
-- [ ] `testSC10_seekToBarStartsAtFirstEventOfBar`: для такту 3 `repeats.json` повертається `startBeat` першого входження
-- [ ] `testSC19_loopScheduleRepeatsSelectedBarsOnly`: розклад для `2...3` містить лише події тактів 2 і 3, а `lengthFrames` дорівнює їхній сумарній довжині
-- [ ] `grep -c "autoScales = false" TabNotebook/App/SystemViews.swift` повертає те саме число, що й до фази (`1`)
-- [ ] `swift test` проходить повністю
-- [ ] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
+- [x] `Tests/CoreTests/CursorGeometryTests.swift` містить `testSC9_`, `testSC10_`, `testSC11_`, `testSC18_`, `testSC19_`, і `swift test --filter CursorGeometryTests` проходить
+- [x] `testSC11_cursorRectSitsOnSoundingEvent`: |x курсора − `EventBox.x`| ≤ 0.5 pt для кожної події `sample.json`, а `pdfRect` для А4 дає `y' = 841.89 − y − h`
+- [x] `testSC10_seekToBarStartsAtFirstEventOfBar`: для такту 3 `repeats.json` повертається `startBeat` першого входження
+- [x] `testSC19_loopScheduleRepeatsSelectedBarsOnly`: розклад для `2...3` містить лише події тактів 2 і 3, а `lengthFrames` дорівнює їхній сумарній довжині
+- [x] `grep -c "autoScales = false" TabNotebook/App/SystemViews.swift` повертає те саме число, що й до фази (`1`)
+- [x] `swift test` проходить повністю
+- [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
 - [ ] [MANUAL] Кроки C.1–C.4 і D.4 з `quickstart.md` (SC-9, SC-10, SC-11, SC-18, SC-19) пройдено на симуляторах iPhone 18 Pro і iPhone Duo, зокрема складання і розкладання Duo під час гри
 - [ ] [LAND] PR фази злито в main
 
@@ -129,4 +129,97 @@ risks: ["PDFKit y-flip", "long-press conflicts with PDFView text selection", "Du
 confidence: 0.55
 ```
 
+```yaml
+kind: posterior
+written_at: 2026-12-26T18:45:00Z
+areas: [TabNotebook/Core, TabNotebook/App/Playback, TabNotebook/App, Tests/CoreTests]
+files: [TabNotebook/Core/CursorGeometry.swift, TabNotebook/App/Playback/PlaybackOverlay.swift, TabNotebook/App/Playback/PlaybackController.swift, TabNotebook/App/SystemViews.swift, TabNotebook/App/PageView.swift, Tests/CoreTests/CursorGeometryTests.swift]
+size_band: L
+duration_band: 90m-4h
+outcome: done
+risks: ["resuming mid-lap needs a rotated loop schedule (PlaybackRenderer restarts each lap from frame 0)", "beat coordinates differ between the full and the loop timeline", "PDFView's own long-press/double-tap recognizers vs overlay gestures", "Swift 5 mode + withObservationTracking Sendable closures", "Duo fold cannot be checked headlessly"]
+confidence: 0.65
+```
+
 ## Completion Report
+
+**Outcome:** all 7 executable criteria ticked. `[MANUAL]` (quickstart C.1–C.4, D.4 on the iPhone 18 Pro and iPhone Duo simulators, including folding) and `[LAND]` are left for the operator.
+
+**What shipped**
+- `TabNotebook/Core/CursorGeometry.swift` (new):
+  - `cursorRect(beat:timeline:map:piece:)`: a 2 pt line from `staffTop − 6` to `staffBottom + 6`, in A4 coordinates. x moves linearly with the fraction of the beat toward the next event's digit on the same line, or to the right edge of the bar. In an empty bar the cursor slides across the whole bar.
+  - `pdfRect(_:pageHeight:)` with `y' = h − y − height`, and `a4Point(_:pageHeight:)`.
+  - `seekBeat(forBar:timeline:)`: the first occurrence of the bar in the expanded play order.
+  - `lineRect(bar:)` / `lineRect(beat:)`: the union of a system's `BarBox`es.
+  - `needsScroll(line:visible:)`, `selectionRects(_:map:)`.
+  - `mapBeat(_:from:to:)` (loop ↔ full timeline) and `loopBeat(_:total:)`.
+  - `PlaybackSchedule.loop(...)`: a rotated one-lap schedule, so a loop can resume mid-lap. The length of a lap is always the full selection, and the count-in plays only before the first lap.
+- `Tests/CoreTests/CursorGeometryTests.swift` (new): `testSC9_scrollWhenLineLeavesVisibleRect`, `testSC10_seekToBarStartsAtFirstEventOfBar`, `testSC11_cursorRectSitsOnSoundingEvent`, `testSC18_selectionSnapsToWholeBars`, `testSC19_loopScheduleRepeatsSelectedBarsOnly`, plus 3 helper tests (empty bar, beat mapping, lap wrap). SC19 also renders 10 laps through `PlaybackRenderer(loop: true)`.
+- `TabNotebook/App/Playback/PlaybackOverlay.swift` (new):
+  - A transparent, non-interactive `UIView` added as a subview of `FittingPDFView`. Its gestures are attached to the `PDFView`.
+  - Redraws on `CADisplayLink` while playing, and on `PDFViewScaleChanged`, scroll-view `contentOffset` KVO, `layoutSubviews` (Duo fold) and `withObservationTracking` of the controller.
+  - Tap → `seek(toBar:)`, only when not playing. A tap outside a bar clears the selection.
+  - `UILongPressGestureRecognizer(0.3 s)` + drag → `map.bars(from:to:)`; the range is committed on `.ended`.
+  - Selection fill uses `tint` at 0.15 opacity.
+  - Autoscroll calls `go(to:on:)` with 24 pt padding, once per line.
+  - While the overlay is shown, the `documentView` long-press recognizers are disabled; they are re-enabled on `detach`.
+- `PlaybackController.swift`:
+  - `selection: ClosedRange<Int>?`; while a selection exists, a loop timeline is used and `cursorTimeline` exposes it.
+  - `seek(toBar:)`.
+  - `tick()` in loop mode takes the beat modulo the lap and never stops.
+  - `start` uses `PlaybackSchedule.loop` + `PlaybackRenderer(loop: true)` when a selection exists.
+- `SystemViews.swift`: `PDFPreview` takes optional `playback` + `map` and owns the overlay through a `Coordinator`; the overlay is torn down in `dismantleUIView`. `FittingPDFView` is untouched (`grep -c "autoScales = false"` → `1`).
+- `PageView.swift`: computes `layoutMap` from `ScoreLayout.layout(for: sheet).map` in the load task, only for the clean sheet. The overlay is attached only when the map is set.
+
+**Commits:**
+- `8c12438` feat(core): cursor geometry, bar seek and rotated loop schedule
+- `dad3943` feat(playback): cursor overlay with tap seek, bar selection loop and autoscroll
+- `d260ebe` fix(playback): reset position on piece change with a loop; re-wire double-tap wait on attach
+
+The edits to this doc are left for the daemon to commit: phase-guard blocks `git add` on the phase doc.
+
+**Verification output**
+- `swift test --filter CursorGeometryTests` → `Executed 8 tests, with 0 failures (0 unexpected)`. The tests first failed for the right reason: `cannot find 'CursorGeometry' in scope`.
+- `swift test` → `Executed 121 tests, with 0 failures (0 unexpected)`
+- `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` → `** BUILD SUCCEEDED **`, with no warnings in the touched files.
+- `grep -c "autoScales = false" TabNotebook/App/SystemViews.swift` → `1`
+
+**Review:** one independent `core:code-reviewer` pass, verdict FAIL, with one P1:
+- **P1:** `load(sheet:)` with an active selection left a stale `beat` mapped through the old timelines. Fixed in `d260ebe`.
+- **Non-blocking:** the double-tap `require(toFail:)` was wired only on the first attach. It is now re-applied on every attach.
+- **No issues found:** loop rotation, beat coordinates, the observation chain, retain cycles and the y-flip.
+
+The fix was not re-reviewed.
+
+**IDs satisfied:** SC-9, SC-10, SC-11 (geometry and y-flip; the Duo/zoom part is `[MANUAL]`), SC-18, SC-19 (loop schedule plus 10 seamless laps in the renderer; the ≤ 20 ms seam by ear is `[MANUAL]`). D-4 (PDFView + transparent overlay), D-8 (whole-bar selection kept in screen state only; saving is phase 8), D-10 (strict: tests first, independent review).
+
+**Where reality diverged:** `PlaybackRenderer(loop:)` restarts every lap at body frame 0. A plain `PlaybackSchedule.make(startBeat:)` would therefore loop from the resume point instead of from the start of the selection. I added `PlaybackSchedule.loop` as a rotated schedule, as an extension in `CursorGeometry.swift`, so `PlaybackSchedule.swift` and `PlaybackRenderer.swift` stay untouched. `beat` uses loop-timeline coordinates while a selection exists, so `mapBeat` was also needed. `pbxproj` needed no edit, because the project uses `PBXFileSystemSynchronizedRootGroup`.
+
+**Blocked calls:** phase-guard refused Bash writes and `git add` on the phase doc, which I edited with the Edit tool instead. It also refused a combined `cat` of the protected `ScoreLayout.swift`, which I read with Read. No stop trigger fired.
+
+**Delegation cost:** one `core:code-reviewer` run (13 tool uses, about 3 min). It caught a real P1.
+
+**What would have made this cheaper:** the doc could have said that `PlaybackRenderer` loops from lap start, so resuming mid-loop needs a rotated schedule. It could also have said that phase-guard blocks shell writes and staging of the phase doc itself.
+
+**Decisions not in the doc**
+- The loop schedule is rotated so pause → play resumes mid-lap, and the count-in plays only before the first lap — TabNotebook/Core/CursorGeometry.swift:144
+- Interpolation targets the next event's digit only if it is contiguous in time, on the same line and further right; otherwise it targets the bar's right edge — TabNotebook/Core/CursorGeometry.swift:133
+- In an empty bar (no event at the beat) the cursor slides across the `BarBox` — TabNotebook/Core/CursorGeometry.swift:31
+- `needsScroll` returns false for an empty visible rect (the view is not laid out yet), with a 0.5 pt tolerance — TabNotebook/Core/CursorGeometry.swift:58
+- While a selection exists, `beat` is in loop-timeline coordinates; clearing the selection maps the position to the first occurrence of the same bar plus the in-bar offset — TabNotebook/Core/CursorGeometry.swift:77, TabNotebook/App/Playback/PlaybackController.swift:225
+- A new selection moves the position to the loop start, and restarts playback if it was playing — TabNotebook/App/Playback/PlaybackController.swift:224
+- `seek(toBar:)` on a bar outside the selection clears the selection first — TabNotebook/App/Playback/PlaybackController.swift:147
+- In loop mode `tick()` never stops; the beat is taken modulo the lap — TabNotebook/App/Playback/PlaybackController.swift:161
+- A new piece clears the selection and resets the position to 0 — TabNotebook/App/Playback/PlaybackController.swift:95
+- Gestures respond only to bars of piece 0, the piece the controller plays; a tap on another piece's bar counts as "outside a bar" — TabNotebook/App/Playback/PlaybackOverlay.swift:32
+- A tap outside a bar clears the selection even while playing; seeking is blocked only while playing — TabNotebook/App/Playback/PlaybackOverlay.swift:305, :309
+- The cursor is hidden at idle on beat 0 with no selection, unless the user has tapped a bar; it hides again when play goes back to idle — TabNotebook/App/Playback/PlaybackOverlay.swift:164
+- A long press that starts outside a bar is cancelled and creates no selection — TabNotebook/App/Playback/PlaybackOverlay.swift:319
+- During a selection drag the scroll view's pan recognizer is disabled, and re-enabled when the drag ends — TabNotebook/App/Playback/PlaybackOverlay.swift:326
+- The drag range goes into `controller.selection` only on `.ended`, so the audio is not restarted on every `.changed` — TabNotebook/App/Playback/PlaybackOverlay.swift:332
+- The single tap waits for PDFView's double-tap (zoom) to fail, and is re-wired on every attach — TabNotebook/App/Playback/PlaybackOverlay.swift:275
+- The tap is recognized simultaneously with PDFView's own gestures; the long press is exclusive — TabNotebook/App/Playback/PlaybackOverlay.swift:364
+- The autoscroll decision is made once when the cursor enters a line, and resets when playback stops, so a user who scrolls away mid-line is not pulled back — TabNotebook/App/Playback/PlaybackOverlay.swift:186
+- The visible rect for autoscroll is `pdfView.bounds` inset by `safeAreaInsets` — TabNotebook/App/Playback/PlaybackOverlay.swift:189
+- The controller is observed via `withObservationTracking`, reading `beat` only when not playing, so there are no per-frame notifications; a generation counter drops stale chains — TabNotebook/App/Playback/PlaybackOverlay.swift:219
+- The layout map is computed once per load task, not in `body` — TabNotebook/App/PageView.swift:44
