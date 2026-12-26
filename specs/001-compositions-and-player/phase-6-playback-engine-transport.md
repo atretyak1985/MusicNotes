@@ -118,6 +118,38 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: Fretboard.openMIDI(string:)
+    evidence: TabNotebook/Core/Fretboard.swift:20
+  - id: Fretboard.frequency(midi:)
+    evidence: TabNotebook/Core/Fretboard.swift:41
+  - id: PluckSynth.pluck(string:frequency:velocity:)
+    evidence: TabNotebook/Core/PluckSynth.swift:91
+  - id: Click.render(accent:into:frames:offset:)
+    evidence: TabNotebook/Core/Click.swift:40
+  - id: PlaybackSchedule.make(...startBeat:)
+    evidence: TabNotebook/Core/PlaybackSchedule.swift:48
+  - id: Page.sheet / Page.piece
+    evidence: TabNotebook/Core/Notebook.swift:130
+  - id: Sheet.hasNotes
+    evidence: TabNotebook/Core/Score.swift:36
+drift: []
+checked_callers:
+  - TabNotebook/App/RootView.swift:20
+source: daemon
+written_at: "2026-12-26T17:37:59Z"
+```
+
 ## Forecast
 
 ```yaml
