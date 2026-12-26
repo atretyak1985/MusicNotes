@@ -14,6 +14,8 @@ final class NotebookStore {
     private(set) var hasKey = Keychain.apiKey != nil
     /// Змінюється, коли оновлюється чистий аркуш, щоб екран перечитав файл.
     private(set) var revision = 0
+    /// Заглушки, чий скан повністю дописався до хвоста попереднього скана: відкрита заглушка показує хвіст.
+    private(set) var redirect: [Page.ID: Page.ID] = [:]
 
     private let files: NotebookFiles
 
@@ -96,7 +98,10 @@ final class NotebookStore {
 
     // MARK: Сторінки
 
-    func page(_ id: Page.ID?) -> Page? { book.pages.first { $0.id == id } }
+    func page(_ id: Page.ID?) -> Page? {
+        let target = id.map { redirect[$0] ?? $0 }
+        return book.pages.first { $0.id == target }
+    }
 
     private func update(_ id: Page.ID, _ change: (inout Page) -> Void) {
         guard let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
@@ -152,6 +157,8 @@ final class NotebookStore {
     func delete(_ id: Page.ID) {
         // Без прочитаного блокнота кожен скан здавався б зайвим.
         guard loadError == nil, let page = page(id) else { return }
+        let id = page.id
+        redirect = redirect.filter { $0.value != id }
         book.pages.removeAll { $0.id == id }
         book.dropUnreferencedScans()
         failures[id] = nil
@@ -176,8 +183,11 @@ final class NotebookStore {
         hasKey = Keychain.apiKey != nil
     }
 
-    func recognize(_ id: Page.ID, correction: String? = nil) async {
-        guard let page = page(id), let source = page.sources.first, !working.contains(id), let key = Keychain.apiKey else { return }
+    /// Повертає сторінку, яку тепер показувати замість `id`: хвіст, якщо весь скан заглушки до нього дописався.
+    @discardableResult
+    func recognize(_ id: Page.ID, correction: String? = nil) async -> Page.ID? {
+        let id = redirect[id] ?? id
+        guard let page = page(id), let source = page.sources.first, !working.contains(id), let key = Keychain.apiKey else { return nil }
         working.insert(id)
         failures[id] = nil
         // Дає трохи часу завершити, якщо застосунок згорнули.
@@ -189,21 +199,37 @@ final class NotebookStore {
         do {
             let jpeg = try Data(contentsOf: files.scanURL(source.scanID))
             let sheet = try await Recognizer.sheet(jpeg: jpeg, key: key, current: correction == nil ? nil : page.sheet, correction: correction)
-            guard let current = self.page(id), let index = book.pages.firstIndex(where: { $0.id == id }) else { return } // видалили, поки чекали
+            guard let current = self.page(id), let index = book.pages.firstIndex(where: { $0.id == id }) else { return nil } // видалили, поки чекали
             if current.piece == nil {
-                // Заглушка стає K композиціями на тому самому місці змісту; перша зберігає її id.
-                let pages = Page.pages(from: sheet, scan: source.scanID, replacing: current)
-                for page in pages {
+                // Заглушка стає K композиціями на тому самому місці змісту; перша зберігає її id. Перша п'єса,
+                // що продовжує попередній скан того самого імпорту, дописується до його останньої композиції.
+                let result: StitchResult
+                if let scan = book.scan(source.scanID) {
+                    result = Stitcher.attach(sheet, scan: scan, placeholder: current, previousTail: Stitcher.previousTail(for: scan, in: book))
+                } else {
+                    result = StitchResult(updatedTail: nil, newPages: Page.pages(from: sheet, scan: source.scanID, replacing: current))
+                }
+                for page in result.newPages + [result.updatedTail].compactMap({ $0 }) {
                     if let clean = page.sheet { try PDFRenderer.pdf(sheet: clean).write(to: files.cleanURL(page.id), options: .atomic) }
                 }
-                book.pages.replaceSubrange(index...index, with: pages)
+                book.pages.replaceSubrange(index...index, with: result.newPages)
+                var shown = id
+                if let tail = result.updatedTail, let at = book.pages.firstIndex(where: { $0.id == tail.id }) {
+                    book.pages[at] = tail
+                    if result.newPages.isEmpty {
+                        redirect[id] = tail.id
+                        shown = tail.id
+                    }
+                }
                 saveOrAlert()
+                revision += 1
+                return shown
             } else {
                 // Повторне читання вже розпізнаної композиції: беремо її п'єсу з відповіді.
                 let target = sheet.pieces.count > 1 && sheet.pieces.indices.contains(source.pieceIndex) ? source.pieceIndex : 0
                 guard sheet.pieces.indices.contains(target) else {
                     failures[id] = "Claude не знайшов нот на фото."
-                    return
+                    return nil
                 }
                 let piece = sheet.pieces[target]
                 try PDFRenderer.pdf(sheet: Sheet(pieces: [piece], questions: sheet.questions)).write(to: files.cleanURL(id), options: .atomic)
@@ -213,8 +239,10 @@ final class NotebookStore {
                 }
             }
             revision += 1
+            return id
         } catch {
             failures[id] = error.localizedDescription
+            return nil
         }
     }
 
