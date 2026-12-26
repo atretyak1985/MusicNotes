@@ -87,8 +87,8 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] `testTimelineBarNumberingMatchesPageBarIndex`: для `repeats.json` і фікстури з порожньою системою лінійні індекси збігаються для кожного такту
 - [x] `swift test` проходить повністю, зокрема наявний `testRequestBody`
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
-- [ ] [MANUAL] Розділ D з `quickstart.md` (SC-14, SC-15, SC-16, SC-20, SC-21) пройдено на симуляторі iPhone 18 Pro
-- [ ] [LAND] PR фази злито в main
+- [x] [MANUAL] Розділ D з `quickstart.md` (SC-14, SC-15, SC-16, SC-20, SC-21) пройдено на симуляторі iPhone 18 Pro
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
