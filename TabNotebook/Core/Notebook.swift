@@ -439,6 +439,55 @@ extension Page {
         return true
     }
 
+    // MARK: Бектреки (D-9, SC-22, SC-24)
+
+    /// Активний трек або `nil` («Без треку»).
+    public var activeBacktrack: Backtrack? {
+        activeBacktrackID.flatMap { id in backtracks.first { $0.id == id } }
+    }
+
+    /// Дописує трек у кінець списку. Перший трек сторінки стає активним.
+    public mutating func addBacktrack(_ track: Backtrack) {
+        backtracks.append(track)
+        if backtracks.count == 1 { activeBacktrackID = track.id }
+    }
+
+    /// Прибирає трек і повертає його, щоб викликач видалив файл. Активний трек скидає вибір на «Без треку».
+    @discardableResult
+    public mutating func removeBacktrack(_ id: Backtrack.ID) -> Backtrack? {
+        guard let index = backtracks.firstIndex(where: { $0.id == id }) else { return nil }
+        if activeBacktrackID == id { activeBacktrackID = nil }
+        return backtracks.remove(at: index)
+    }
+
+    /// `nil` — «Без треку». `false`, якщо такого треку на сторінці немає.
+    @discardableResult
+    public mutating func setActiveBacktrack(_ id: Backtrack.ID?) -> Bool {
+        guard id == nil || backtracks.contains(where: { $0.id == id }) else { return false }
+        activeBacktrackID = id
+        return true
+    }
+
+    /// Нова назва треку. `false`, якщо назва порожня після обрізання чи треку немає.
+    @discardableResult
+    public mutating func renameBacktrack(_ id: Backtrack.ID, to name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = backtracks.firstIndex(where: { $0.id == id }) else { return false }
+        backtracks[index].name = name
+        return true
+    }
+
+    /// Вирівнювання (D-11): темп треку (обрізається до `Backtrack.bpmRange`) і секунда такту 1.
+    /// `false`, якщо треку немає або значення непридатні.
+    @discardableResult
+    public mutating func align(_ id: Backtrack.ID, bpm: Double, offset: Double) -> Bool {
+        guard bpm > 0, bpm.isFinite, offset.isFinite,
+              let index = backtracks.firstIndex(where: { $0.id == id }) else { return false }
+        backtracks[index].bpm = Backtrack.clampedBPM(bpm)
+        backtracks[index].offsetSeconds = offset
+        return true
+    }
+
     /// Зберігає кількість систем кожного джерела, а різницю додає останньому чи забирає з кінця.
     private mutating func resizeSources(to total: Int) {
         guard !sources.isEmpty, sources.allSatisfy({ $0.systems != nil }) else { return }
