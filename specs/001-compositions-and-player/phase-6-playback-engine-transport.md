@@ -86,7 +86,7 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] `swift test` проходить повністю
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
 - [x] [MANUAL] Кроки C.5–C.8 з `quickstart.md` (SC-12, SC-13, SC-17, SC-27) пройдено на симуляторі iPhone 18 Pro, звук без тріску на слух
-- [ ] [LAND] PR фази злито в main
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
