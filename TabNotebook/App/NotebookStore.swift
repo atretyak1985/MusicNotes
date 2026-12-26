@@ -182,6 +182,73 @@ final class NotebookStore {
         update(id) { $0.removeLoop(loop) }
     }
 
+    // MARK: Бектреки (D-9, D-11)
+
+    /// Файл треку для програвача.
+    func audioURL(_ track: Backtrack) -> URL { files.audioURL(track) }
+
+    /// Копіює вибраний у «Файлах» трек у `audio/<id>.<ext>` і додає його до сторінки: назва — ім'я файлу
+    /// без розширення, темп — темп композиції, такт 1 на 0 с. Перший трек стає активним.
+    /// Якщо індекс не записався, копія видаляється, щоб не лишити файл без власника.
+    func importBacktrack(_ id: Page.ID, url: URL) {
+        guard loadError == nil, let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
+        let ext = url.pathExtension.lowercased()
+        guard Backtrack.fileExtensions.contains(ext) else {
+            alert = "Цей формат не підтримується. Підходять файли mp3, m4a, wav і aac."
+            return
+        }
+        let bpm = book.pages[index].piece.map(Playback.effectiveTempo(piece:)) ?? Playback.defaultTempo
+        let name = url.deletingPathExtension().lastPathComponent
+        let track = Backtrack(name: name.isEmpty ? "Трек" : name, fileExtension: ext, offsetSeconds: 0, bpm: Double(bpm))
+        // Файл з «Файлів» доступний лише між start/stop, інакше копіювання падає з помилкою доступу.
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            try files.copyAudio(from: url, for: track)
+        } catch {
+            alert = "Не вдалося додати трек: \(error.localizedDescription)"
+            return
+        }
+        let previous = book
+        book.pages[index].addBacktrack(track)
+        do {
+            try save()
+        } catch {
+            book = previous
+            try? files.removeAudio(track)
+            alert = "Не вдалося зберегти трек: \(error.localizedDescription)"
+        }
+    }
+
+    /// Прибирає трек зі сторінки, а після запису індексу — його файл. Активний трек скидає вибір на «Без треку».
+    func deleteBacktrack(_ id: Page.ID, track: Backtrack.ID) {
+        guard loadError == nil, let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
+        let previous = book
+        guard let removed = book.pages[index].removeBacktrack(track) else { return }
+        do {
+            try save()
+        } catch {
+            book = previous
+            alert = "Не вдалося видалити трек: \(error.localizedDescription)"
+            return
+        }
+        try? files.removeAudio(removed)
+    }
+
+    /// `nil` — «Без треку».
+    func setActiveBacktrack(_ id: Page.ID, track: Backtrack.ID?) {
+        update(id) { $0.setActiveBacktrack(track) }
+    }
+
+    func renameBacktrack(_ id: Page.ID, track: Backtrack.ID, to name: String) {
+        update(id) { $0.renameBacktrack(track, to: name) }
+    }
+
+    /// Зберігає вирівнювання з `BacktrackAlignView`.
+    func alignBacktrack(_ id: Page.ID, track: Backtrack.ID, bpm: Double, offset: Double) {
+        update(id) { $0.align(track, bpm: bpm, offset: offset) }
+    }
+
     func move(from source: IndexSet, to destination: Int) {
         book.pages.move(fromOffsets: source, toOffset: destination)
         saveOrAlert()
@@ -201,9 +268,8 @@ final class NotebookStore {
             // Файли — після запису індексу: збій лишить зайвий файл, а не посилання на відсутній.
             try? files.removeUnreferencedScans(in: book)
             try? FileManager.default.removeItem(at: files.cleanURL(id))
-            for track in page.backtracks {
-                try? FileManager.default.removeItem(at: files.audioURL(track.id, ext: track.fileExtension))
-            }
+            try? files.removeAudio(for: page)
+            try? files.removeUnreferencedAudio(in: book)
         } catch {
             alert = "Не вдалося видалити сторінку: \(error.localizedDescription)"
         }
@@ -335,6 +401,8 @@ final class NotebookStore {
         }
         for id in change.removed { try? FileManager.default.removeItem(at: files.cleanURL(id)) }
         try? files.removeUnreferencedScans(in: book)
+        // Об'єднання й розділення переносять треки, а не видаляють; перевірка лише ловить сиріт (SC-23).
+        try? files.removeUnreferencedAudio(in: book)
         revision += 1
         return true
     }

@@ -75,7 +75,7 @@ extension Backtrack {
         return track
     }
 
-    static func clampedBPM(_ bpm: Double) -> Double {
+    public static func clampedBPM(_ bpm: Double) -> Double {
         min(max(bpm, bpmRange.lowerBound), bpmRange.upperBound)
     }
 

@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Панель програвача під аркушем: гра/пауза, темп, позиція, швидкість, метроном, відлік і гучності,
-/// кнопки темпу й тап-темп (SC-15), пропозиція вказати темп (SC-16) і збережені цикли (SC-20).
+/// кнопки темпу й тап-темп (SC-15), пропозиція вказати темп (SC-16), збережені цикли (SC-20),
+/// бектреки з гучністю треку (SC-13, SC-22).
 /// Для сторінки без розпізнаних нот показує лише причину, чому грати нічого (SC-27).
 struct TransportBar: View {
     @Environment(NotebookStore.self) private var store
@@ -36,6 +37,9 @@ struct TransportBar: View {
         .background(.regularMaterial, in: .rect(cornerRadius: 16))
         .padding(.horizontal)
         .padding(.bottom, 8)
+        .onChange(of: page.activeBacktrack, initial: true) {
+            playback.setTrack(page.activeBacktrack, url: page.activeBacktrack.map(store.audioURL))
+        }
     }
 
     private var header: some View {
@@ -93,6 +97,8 @@ struct TransportBar: View {
         }
         .buttonStyle(.bordered)
         .sheet(item: $savingLoop) { SaveLoopSheet(pageID: page.id, draft: $0) }
+        TrackMenu(page: page, playback: playback)
+            .buttonStyle(.bordered)
         HStack(spacing: 8) {
             Text("Швидкість")
             Slider(value: speedBinding, in: Playback.speedRange, step: 0.05) { editing in
@@ -126,6 +132,15 @@ struct TransportBar: View {
                 .frame(width: 24)
             Slider(value: $playback.volumes.metronome, in: 0...1)
                 .accessibilityLabel("Гучність метронома")
+        }
+        if page.activeBacktrack != nil {
+            HStack(spacing: 8) {
+                Label("Трек", systemImage: "waveform")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 24)
+                Slider(value: $playback.volumes.track, in: 0...1)
+                    .accessibilityLabel("Гучність треку")
+            }
         }
     }
 
