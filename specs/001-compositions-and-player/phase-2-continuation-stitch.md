@@ -113,6 +113,50 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: FAIL
+complete: true
+scope_left: []
+findings:
+  - id: R1-1
+    type: correctness
+    file: TabNotebook/App/NotebookStore.swift
+    line: 236
+    criterion: SC-2 — continued piece is stitched (stitched result must survive normal page actions)
+    test_caught: false
+    evidence: re-read branch uses page.sources.first only and page.apply(piece:) replaces the whole stitched piece; sources[1].systems (2..<5) left pointing past piece.systems.count
+    note: 'stitch continued-a + continued-b, then call recognize(tail.id) with a response for scan A only: tail.piece.systems.count drops from 5 to 2 while sources.count stays 2'
+resolves: []
+ids:
+  - id: Stitcher.attach(_:scan:placeholder:previousTail:)
+    evidence: TabNotebook/Core/Stitch.swift:31
+  - id: Stitcher.previousTail(for:in:)
+    evidence: TabNotebook/Core/Stitch.swift:20
+  - id: ScanRef.continuesOnNext
+    evidence: TabNotebook/Core/Notebook.swift:12
+  - id: NotebookStore.redirect
+    evidence: TabNotebook/App/NotebookStore.swift:18
+  - id: Notebook.scan(_:)
+    evidence: TabNotebook/Core/Notebook.swift:228
+  - id: Page.pages(from:scan:replacing:)
+    evidence: TabNotebook/Core/Notebook.swift:153
+drift: []
+checked_callers:
+  - TabNotebook/App/Recognizer.swift:16
+  - TabNotebook/App/RootView.swift:132
+  - TabNotebook/App/RootView.swift:19
+  - TabNotebook/App/RootView.swift:124
+  - TabNotebook/App/PageView.swift:104
+  - TabNotebook/App/PageView.swift:153
+  - TabNotebook/App/PageView.swift:189
+source: daemon
+written_at: "2026-12-26T16:38:02Z"
+```
+
 ## Forecast
 
 ```yaml
