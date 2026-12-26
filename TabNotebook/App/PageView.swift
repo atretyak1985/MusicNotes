@@ -13,6 +13,8 @@ struct PageView: View {
     @State private var fixing = false
     @State private var showingSettings = false
     @State private var splitting = false
+    /// Транспорт живе стільки, скільки відкрита сторінка: швидкість не зберігається й при новому відкритті знову 100 %.
+    @State private var playback = PlaybackController()
 
     private struct LoadKey: Equatable { var original: Bool; var clean: Bool; var revision: Int }
 
@@ -28,6 +30,7 @@ struct PageView: View {
                 }
             }
             .ignoresSafeArea(edges: .bottom)
+            .safeAreaInset(edge: .bottom, spacing: 0) { TransportBar(playback: playback) }
             status
         }
         .background(Color(.secondarySystemBackground))
@@ -38,6 +41,8 @@ struct PageView: View {
             loaded = true
         }
         .toolbar { toolbar }
+        .onChange(of: page.piece, initial: true) { playback.load(sheet: page.sheet) }
+        .onDisappear { playback.stop() }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
         .sheet(isPresented: $editing) { PageInfoView(page: page) }
         .sheet(isPresented: $fixing) { FixView(page: page) }
@@ -53,6 +58,10 @@ struct PageView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         // Кожна дія має і назву, і значок: на Duo система ставить панель збоку й показує самі значки.
         ToolbarItemGroup(placement: .primaryAction) {
+            Button(playback.isActive ? "Пауза" : "Грати",
+                   systemImage: playback.isActive ? "pause.fill" : "play.fill") { playback.togglePlay() }
+                .disabled(playback.unavailableReason != nil)
+                .accessibilityHint(playback.unavailableReason ?? "")
             if page.hasClean, page.hasOriginal {
                 Button(showingOriginal ? "Чистий аркуш" : "Рукопис",
                        systemImage: showingOriginal ? "music.note.list" : "hand.draw") { showingOriginal.toggle() }
