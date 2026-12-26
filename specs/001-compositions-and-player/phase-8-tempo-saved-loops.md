@@ -1,5 +1,5 @@
 # Phase 8 — Збережений темп і збережені цикли
-Status: Pending
+Status: Done
 **Covers:** SC-14, SC-15, SC-16, SC-20, SC-21
 **Repo:** `MusicNotes` · **Branch:** `feat/tempo-loops` · **Depends on:** 3, 7 · **Estimate:** 1d
 **Depends on decisions:** D-7, D-8, D-10
@@ -79,14 +79,14 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 
 ## Acceptance Criteria
 
-- [ ] `Tests/CoreTests/TempoLoopsTests.swift` містить `testSC14_`, `testSC15_`, `testSC16_`, `testSC20_`, `testSC21_`, і `swift test --filter TempoLoopsTests` проходить
-- [ ] `testSC14_userTempoSurvivesReRecognition`: після `setTempo(80)` і `applyRecognized` з відповіддю `tempo: 120` маємо `piece.tempo == 80`
-- [ ] `testSC14_tempoSourceEncodedOnlyForUser`: JSON `Piece(title:systems:)` не містить `"tempoSource"`, а після `setTempo` містить `"tempoSource":"user"`
-- [ ] `testSC16_missingTempoPromptsAndPlaysAt80`: для `tempo == 0` `needsTempoPrompt == true` і `effectiveTempo == 80`
-- [ ] `testSC20_loopsRoundTripThroughNotebookJSON`: цикл «соло» 2…4 після encode/decode `Notebook` дорівнює вихідному
-- [ ] `testTimelineBarNumberingMatchesPageBarIndex`: для `repeats.json` і фікстури з порожньою системою лінійні індекси збігаються для кожного такту
-- [ ] `swift test` проходить повністю, зокрема наявний `testRequestBody`
-- [ ] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
+- [x] `Tests/CoreTests/TempoLoopsTests.swift` містить `testSC14_`, `testSC15_`, `testSC16_`, `testSC20_`, `testSC21_`, і `swift test --filter TempoLoopsTests` проходить
+- [x] `testSC14_userTempoSurvivesReRecognition`: після `setTempo(80)` і `applyRecognized` з відповіддю `tempo: 120` маємо `piece.tempo == 80`
+- [x] `testSC14_tempoSourceEncodedOnlyForUser`: JSON `Piece(title:systems:)` не містить `"tempoSource"`, а після `setTempo` містить `"tempoSource":"user"`
+- [x] `testSC16_missingTempoPromptsAndPlaysAt80`: для `tempo == 0` `needsTempoPrompt == true` і `effectiveTempo == 80`
+- [x] `testSC20_loopsRoundTripThroughNotebookJSON`: цикл «соло» 2…4 після encode/decode `Notebook` дорівнює вихідному
+- [x] `testTimelineBarNumberingMatchesPageBarIndex`: для `repeats.json` і фікстури з порожньою системою лінійні індекси збігаються для кожного такту
+- [x] `swift test` проходить повністю, зокрема наявний `testRequestBody`
+- [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
 - [ ] [MANUAL] Розділ D з `quickstart.md` (SC-14, SC-15, SC-16, SC-20, SC-21) пройдено на симуляторі iPhone 18 Pro
 - [ ] [LAND] PR фази злито в main
 
@@ -118,6 +118,41 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: Playback.clampedTempo
+    evidence: TabNotebook/Core/PlaybackRenderer.swift:37
+  - id: Page.tempos
+    evidence: TabNotebook/Core/Notebook.swift:132
+  - id: NotebookStore.page(_:)
+    evidence: TabNotebook/App/NotebookStore.swift:103
+  - id: NotebookStore.commit
+    evidence: TabNotebook/App/NotebookStore.swift:314
+  - id: 'PageView onChange(of: page.piece) -> playback.load'
+    evidence: TabNotebook/App/PageView.swift:50
+drift: []
+checked_callers:
+  - TabNotebook/App/RootView.swift:145
+  - Tests/CoreTests/CoreTests.swift:65
+  - Tests/CoreTests/CoreTests.swift:68
+  - Tests/CoreTests/CoreTests.swift:74
+  - Tests/CoreTests/CoreTests.swift:103
+  - Tests/CoreTests/CoreTests.swift:105
+  - Tests/CoreTests/CoreTests.swift:108
+  - Tests/CoreTests/CoreTests.swift:135
+source: daemon
+written_at: "2026-12-26T19:11:16Z"
+```
+
 ## Forecast
 
 ```yaml
@@ -132,4 +167,56 @@ risks: ["tempoSource encoding breaks testRequestBody", "bar numbering mismatch"]
 confidence: 0.7
 ```
 
+```yaml
+kind: posterior
+written_at: 2026-12-26T19:20:00Z
+areas: [TabNotebook/Core, TabNotebook/App, TabNotebook/App/Playback, Tests/CoreTests]
+files: [TabNotebook/Core/Score.swift, TabNotebook/Core/Notebook.swift, TabNotebook/Core/PlaybackRenderer.swift, TabNotebook/Core/Timeline.swift, TabNotebook/Core/ScoreLayout.swift, TabNotebook/App/NotebookStore.swift, TabNotebook/App/PageView.swift, TabNotebook/App/Playback/TransportBar.swift, TabNotebook/App/Playback/PlaybackController.swift, TabNotebook/App/Playback/LoopsMenu.swift, Tests/CoreTests/TempoLoopsTests.swift]
+size_band: M
+duration_band: 90m-4h
+outcome: done
+risks: ["a tempo change re-runs PlaybackController.load, which stops playback instead of rebuilding from the current beat", "the BarNumbering helper is also used by ScoreLayout, not only by Timeline", "the new LoopsMenu.swift must be picked up by the synchronized Xcode group without touching project.pbxproj"]
+confidence: 0.75
+```
+
 ## Completion Report
+
+**What shipped** (SC-14, SC-15, SC-16, SC-20, SC-21; D-7, D-8, D-10)
+- Core: `TempoSource` (`recognized` | `user`) and `Piece.tempoSource`. It decodes with `decodeIfPresent ?? .recognized`, and `encode(to:)` writes it only for `.user`, so `ClaudeProtocol.schema` and `testRequestBody` stay unchanged. Also: `Page.setTempo(_:)`; `applyRecognized` keeps a user tempo; `Page.addLoop`/`renameLoop`/`removeLoop`; and new `Playback` helpers `needsTempoPrompt(piece:)`, `tempoRange` (20…300), `clampedTempo`, `steppedTempo(_:by:)` and `tapTempo(taps:)` (`TapTempo.bpm` rounded and clamped).
+- Bar numbering is unified. The private `BarNumbering` helper in `Timeline.swift` is gone, and every caller now uses the shared `Piece.firstBars` / `Piece.barIndex(system:measure:)`: `Page.barIndex` delegates to it, and `ScoreLayout` uses `piece.firstBars`. `testTimelineBarNumberingMatchesPageBarIndex` pins this down for `repeats.json` and for an inline piece with an empty system.
+- Store: `setTempo(_:bpm:)` goes through `commit`, which re-renders `<id>.pdf`, saves and bumps `revision` (and rolls back if the write fails). Also `saveLoop`/`renameLoop`/`deleteLoop`, and `edit(_:title:tags:note:tempo:)`.
+- Playback: on a tempo-only change, `PlaybackController.load(sheet:)` no longer stops. If playing, it rebuilds the schedule from the current beat, inside the selection loop too.
+- UI: a «Темп (♩ =)» field in `PageInfoView` (whole numbers 20…300; Save is disabled for invalid input). `TransportBar` gains −5/−1/+1/+5, a «Тап» button (window of the last 8 taps, resets after 2 s without taps), and «Вказати темп» next to «♩ = 80 (не вказано)», which opens `PageInfoView`. It also gains the `LoopsMenu` (choose / rename / delete) and «Зберегти цикл», which is enabled only while there is a selection and opens `SaveLoopSheet`. The `store.notice` alert is now titled «Цикл видалено».
+
+**Commits**
+- `8d48db6` feat(core): user tempo source, loop CRUD and shared bar numbering
+- `67bc389` feat(playback): tempo field, ±/tap tempo, tempo prompt and saved loops menu
+- This phase doc is left for the daemon's end-of-run commit, because the `phase-guard` hook refuses `git add` of the doc from Bash.
+
+**Verification**
+- `swift test --filter TempoLoopsTests`: `Executed 12 tests, with 0 failures`
+- `swift test`: `Executed 133 tests, with 0 failures (0 unexpected)`, including `testRequestBody`
+- `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build`: `** BUILD SUCCEEDED **`. I deleted the `build/` output afterwards so it would not be committed. `project.pbxproj` is untouched: the synchronized root group picks up `LoopsMenu.swift`.
+
+**Deviations**
+- `PlaybackController.swift` and `ScoreLayout.swift` were modified although the Files list does not name them. `PlaybackController` needed it because the doc requires rebuilding the schedule from the current beat on a tempo change, and without the change `load` would stop playback. `ScoreLayout` was the second caller of the removed `BarNumbering`.
+- Extra tests beyond the named ones: `testSC14_recognizedTempoIsReplacedByReRecognition`, `testSC14_setTempoClampsAndNeedsPiece`, `testSC15_tempoStepsStayInRange`, `testSC20_loopCRUD`.
+- Not done (`[MANUAL]`/`[LAND]`, not mine): the quickstart section D check on the simulator, and the PR merge.
+
+**Blocked calls**: the `phase-guard` hook refused a Bash write and a `git add` of this doc. I edited it with the Edit tool and left the commit to the daemon.
+**Delegation cost**: none (no subagents).
+**What would have made this cheaper**: saying in the doc that `BarNumbering` is also used by `ScoreLayout`, and that the tempo change flows through `PageView.onChange(of: page.piece)` → `load`, which stops playback.
+
+**Decisions not in the doc**
+- `Page.setTempo` clamps to 20…300 and returns `false` when the page has no piece — TabNotebook/Core/Notebook.swift:406
+- `addLoop` accepts the bounds in either order and rejects bars outside `0..<barCount` — TabNotebook/Core/Notebook.swift:419
+- The tempo range lives in Core as `Playback.tempoRange` — TabNotebook/Core/PlaybackRenderer.swift:34
+- An empty tempo field in `PageInfoView` means "leave the tempo unchanged" (there is no way to clear back to 0) — TabNotebook/App/PageView.swift:192
+- `edit` only marks the tempo as `user` when the value differs from the current one — TabNotebook/App/NotebookStore.swift:152
+- `setTempo` does nothing when the same tempo is already `user` (no PDF re-render on repeated taps) — TabNotebook/App/NotebookStore.swift:163
+- A piece that differs only in tempo/tempoSource counts as "same piece" in `PlaybackController.load` — TabNotebook/App/Playback/PlaybackController.swift:93
+- Tap tempo uses only the last 8 taps — TabNotebook/App/Playback/TransportBar.swift:157
+- The tap reset is checked on the next tap, and the tap counter on the button also clears after 2 s — TabNotebook/App/Playback/TransportBar.swift:166, :173
+- The notice alert keeps a single title, «Цикл видалено», for both split and re-recognition drops — TabNotebook/App/PageView.swift:57
+
+**Where reality diverged**: this was close to the forecast. The two risks I named in the posterior both came true and were handled: playback restarting on a tempo change, and `BarNumbering` also being used by `ScoreLayout`.

@@ -138,7 +138,8 @@ final class NotebookStore {
         return added.first
     }
 
-    func edit(_ id: Page.ID, title: String, tags: [String], note: String) {
+    /// `tempo == nil` лишає темп як є; інше значення, відмінне від поточного, іде через `setTempo` (перемальовує PDF).
+    func edit(_ id: Page.ID, title: String, tags: [String], note: String, tempo: Int? = nil) {
         update(id) { page in
             let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
             if !title.isEmpty, title != page.title {
@@ -148,6 +149,37 @@ final class NotebookStore {
             page.tags = tags
             page.note = note
         }
+        if let tempo, let current = page(id)?.piece?.tempo, Playback.clampedTempo(tempo) != current {
+            setTempo(id, bpm: tempo)
+        }
+    }
+
+    // MARK: Темп і цикли
+
+    /// Темп від користувача (D-7): друкується на аркуші, тож PDF перемальовується, а `revision` росте.
+    /// Повторне розпізнавання цей темп не змінює. Той самий темп, уже позначений `user`, нічого не робить.
+    func setTempo(_ id: Page.ID, bpm: Int) {
+        guard let index = book.pages.firstIndex(where: { $0.id == id }), let piece = book.pages[index].piece else { return }
+        guard piece.tempo != Playback.clampedTempo(bpm) || piece.tempoSource != .user else { return }
+        var edited = book
+        edited.pages[index].setTempo(bpm)
+        commit(edited, PageEdit(rerender: [id], removed: [], droppedLoops: [], droppedScans: []), failure: "Не вдалося змінити темп")
+    }
+
+    /// Зберігає виділені такти циклом з назвою (D-8). `nil`, якщо назва порожня чи такти поза п'єсою.
+    @discardableResult
+    func saveLoop(_ id: Page.ID, name: String, bars: ClosedRange<Int>) -> LoopRange? {
+        var saved: LoopRange?
+        update(id) { saved = $0.addLoop(name: name, firstBar: bars.lowerBound, lastBar: bars.upperBound) }
+        return saved
+    }
+
+    func renameLoop(_ id: Page.ID, loop: LoopRange.ID, to name: String) {
+        update(id) { $0.renameLoop(loop, to: name) }
+    }
+
+    func deleteLoop(_ id: Page.ID, loop: LoopRange.ID) {
+        update(id) { $0.removeLoop(loop) }
     }
 
     func move(from source: IndexSet, to destination: Int) {
@@ -278,6 +310,7 @@ final class NotebookStore {
 
     /// Малює нові PDF, записує індекс, а вже потім прибирає файли зниклих сторінок і скани без посилань.
     /// Якщо запис не вдався, блокнот і PDF повертаються до попереднього стану.
+    @discardableResult
     private func commit(_ edited: Notebook, _ change: PageEdit, failure: String) -> Bool {
         guard loadError == nil else { return false }
         let previous = book

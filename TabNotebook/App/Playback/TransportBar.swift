@@ -1,10 +1,18 @@
 import SwiftUI
 
-/// Панель програвача під аркушем: гра/пауза, темп, позиція, швидкість, метроном, відлік і гучності.
+/// Панель програвача під аркушем: гра/пауза, темп, позиція, швидкість, метроном, відлік і гучності,
+/// кнопки темпу й тап-темп (SC-15), пропозиція вказати темп (SC-16) і збережені цикли (SC-20).
 /// Для сторінки без розпізнаних нот показує лише причину, чому грати нічого (SC-27).
 struct TransportBar: View {
+    @Environment(NotebookStore.self) private var store
+    let page: Page
     @Bindable var playback: PlaybackController
+    /// «Вказати темп»: відкриває «Про сторінку» з полем темпу.
+    var specifyTempo: () -> Void = {}
     @State private var expanded = true
+    /// Моменти тапів (с); після паузи понад `tapReset` починається новий відлік.
+    @State private var taps: [TimeInterval] = []
+    @State private var savingLoop: LoopDraft?
     /// Значення повзунка швидкості під час перетягування: розклад перебудовується лише на відпусканні.
     @State private var speedDraft: Double?
     @State private var draggingSpeed = false
@@ -40,6 +48,11 @@ struct TransportBar: View {
             Text(tempoText)
                 .monospacedDigit()
                 .accessibilityLabel(tempoAccessibility)
+            if !playback.tempoSpecified {
+                Button("Вказати темп", action: specifyTempo)
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Відкриває поле темпу в інформації про сторінку")
+            }
             Spacer(minLength: 0)
             Text(positionText)
                 .monospacedDigit()
@@ -56,6 +69,30 @@ struct TransportBar: View {
     }
 
     @ViewBuilder private var controls: some View {
+        HStack(spacing: 6) {
+            ForEach([-5, -1, 1, 5], id: \.self) { step in
+                Button(step > 0 ? "+\(step)" : "−\(-step)") {
+                    store.setTempo(page.id, bpm: Playback.steppedTempo(playback.tempo, by: step))
+                }
+                .monospacedDigit()
+                .disabled(!canStep(step))
+                .accessibilityLabel(step > 0 ? "Темп плюс \(step)" : "Темп мінус \(-step)")
+            }
+            Button(taps.isEmpty ? "Тап" : "Тап · \(taps.count)", systemImage: "hand.tap") { tap() }
+                .accessibilityLabel("Тап-темп")
+                .accessibilityHint("Тапай у такт щонайменше чотири рази")
+        }
+        .buttonStyle(.bordered)
+        HStack(spacing: 8) {
+            LoopsMenu(page: page, playback: playback)
+            Button("Зберегти цикл", systemImage: "plus.circle") {
+                if let bars = playback.selection { savingLoop = LoopDraft(bars: bars) }
+            }
+            .disabled(playback.selection == nil)
+            .accessibilityHint(playback.selection == nil ? "Спершу виділи такти на аркуші" : "")
+        }
+        .buttonStyle(.bordered)
+        .sheet(item: $savingLoop) { SaveLoopSheet(pageID: page.id, draft: $0) }
         HStack(spacing: 8) {
             Text("Швидкість")
             Slider(value: speedBinding, in: Playback.speedRange, step: 0.05) { editing in
@@ -113,4 +150,27 @@ struct TransportBar: View {
     }
 
     private func percent(_ speed: Double) -> Int { Int((speed * 100).rounded()) }
+
+    /// Пауза між тапами, після якої відлік починається знову.
+    private static let tapReset: TimeInterval = 2
+    /// Скільки останніх тапів враховувати: темп іде за грою, а не за першими тапами.
+    private static let tapWindow = 8
+
+    private func canStep(_ step: Int) -> Bool {
+        Playback.steppedTempo(playback.tempo, by: step) != playback.tempo || !playback.tempoSpecified
+    }
+
+    /// Тап-темп (SC-15): від четвертого тапу кожен тап ставить округлений темп (`Playback.tapTempo`).
+    private func tap() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = taps.last, now - last > Self.tapReset { taps.removeAll() }
+        taps.append(now)
+        if taps.count > Self.tapWindow { taps.removeFirst(taps.count - Self.tapWindow) }
+        if let bpm = Playback.tapTempo(taps: taps) { store.setTempo(page.id, bpm: bpm) }
+        let mark = now
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.tapReset))
+            if taps.last == mark { taps.removeAll() } // лічильник на кнопці гасне після паузи
+        }
+    }
 }

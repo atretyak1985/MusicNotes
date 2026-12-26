@@ -284,9 +284,9 @@ extension Page {
     public var systemCount: Int { piece?.systems.count ?? 0 }
 
     /// Наскрізний індекс такту `measure` системи `system`. `system == systemCount` дає `barCount`.
+    /// Та сама нумерація, що в `Timeline` і `ScoreLayout` (`Piece.barIndex`).
     public func barIndex(system: Int, measure: Int) -> Int {
-        let systems = piece?.systems ?? []
-        return systems.prefix(max(0, system)).reduce(0) { $0 + $1.measures.count } + measure
+        piece?.barIndex(system: system, measure: measure) ?? measure
     }
 
     /// Скани-джерела без повторів у порядку рядків: їх фото й порядок бачить Claude.
@@ -379,17 +379,64 @@ extension Page {
 
     /// Підставляє п'єсу повторного розпізнавання. Діапазони `sources` підганяються під нову кількість систем
     /// (різниця йде в останні джерела), а цикли, що тепер виходять за кінець п'єси, відкидаються й повертаються.
-    /// Перевірку `tempoSource == .user` додає фаза 8.
+    /// Темп, який ввів користувач (`tempoSource == .user`), лишається, так само як змінена назва (D-7).
     public mutating func applyRecognized(piece: Piece, questions: [String]) -> [LoopRange] {
         var piece = piece
         piece.continuesFromPrevious = false
         piece.continuesOnNext = false
+        if let current = self.piece, current.tempoSource == .user {
+            piece.tempo = current.tempo
+            piece.tempoSource = .user
+        }
         apply(piece: piece, questions: questions)
         resizeSources(to: piece.systems.count)
         let bars = barCount
         let dropped = loops.filter { $0.lastBar >= bars }
         loops.removeAll { $0.lastBar >= bars }
         return dropped
+    }
+
+    // MARK: Темп (SC-14, SC-15)
+
+    /// Темп від користувача: обрізається до `Playback.tempoRange` і позначається `user`, тож повторне розпізнавання
+    /// його не змінить. `false` без розпізнаної п'єси.
+    @discardableResult
+    public mutating func setTempo(_ bpm: Int) -> Bool {
+        guard var piece else { return false }
+        piece.tempo = Playback.clampedTempo(bpm)
+        piece.tempoSource = .user
+        self.piece = piece
+        return true
+    }
+
+    // MARK: Збережені цикли (SC-20)
+
+    /// Додає цикл тактів `firstBar...lastBar` (межі можна передати в будь-якому порядку). `nil`, якщо назва порожня
+    /// після обрізання пробілів або такти виходять за `0..<barCount`.
+    @discardableResult
+    public mutating func addLoop(name: String, firstBar: Int, lastBar: Int) -> LoopRange? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = min(firstBar, lastBar), last = max(firstBar, lastBar)
+        guard !name.isEmpty, first >= 0, last < barCount else { return nil }
+        let loop = LoopRange(name: name, firstBar: first, lastBar: last)
+        loops.append(loop)
+        return loop
+    }
+
+    /// Нова назва циклу `id`. `false`, якщо назва порожня після обрізання чи циклу немає.
+    @discardableResult
+    public mutating func renameLoop(_ id: LoopRange.ID, to name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = loops.firstIndex(where: { $0.id == id }) else { return false }
+        loops[index].name = name
+        return true
+    }
+
+    @discardableResult
+    public mutating func removeLoop(_ id: LoopRange.ID) -> Bool {
+        guard let index = loops.firstIndex(where: { $0.id == id }) else { return false }
+        loops.remove(at: index)
+        return true
     }
 
     /// Зберігає кількість систем кожного джерела, а різницю додає останньому чи забирає з кінця.

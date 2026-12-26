@@ -92,7 +92,7 @@ public struct ScoreLayout {
                     height: top + size + 12, keepWithNext: true))
             }
             // Індекси в `piece.systems` до відкидання порожніх: на них посилаються `EventKey` і лінійні номери тактів.
-            let firstBars = BarNumbering.firstBars(of: piece)
+            let firstBars = piece.firstBars
             let indexed = piece.systems.enumerated().filter { !$0.element.measures.isEmpty }
             let systems = indexed.map(\.element)
             let weights = systems.map { $0.measures.reduce(0) { $0 + weight($1) } }
