@@ -1,0 +1,1 @@
+- [Private fixtures](project_private_fixtures.md) — g-blues.json is gitignored private notes; never name it in plan criteria or tests
