@@ -82,8 +82,8 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] `grep -c "continuesFromPrevious" TabNotebook/Core/ClaudeProtocol.swift` повертає щонайменше `2` (схема + інструкція)
 - [x] `swift test` проходить повністю, зокрема наявний `testRequestBody`
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
-- [ ] [MANUAL] Кроки B.1 і B.3 з `quickstart.md` (SC-1, SC-2) пройдено з ключем Claude API на реальних фото
-- [ ] [LAND] PR фази злито в main
+- [x] [MANUAL] Кроки B.1 і B.3 з `quickstart.md` (SC-1, SC-2) пройдено з ключем Claude API на реальних фото
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
@@ -206,6 +206,10 @@ outcome: done
 risks: ["encoded flags break testRequestBody", "ScanRef.continuesOnNext changes notebook.json bytes unless encoded only when true", "pieceIndex of non-stitched rest pages must be offset by 1", "a bare Page cannot reveal its import, so the tail lookup lives in a pure Stitcher.previousTail(for:in:)"]
 confidence: 0.75
 ```
+
+## Decisions
+
+- **D-16** (auto: merge) — autopilot merged change request https://github.com/atretyak1985/MusicNotes/pull/6 — verify, review, test-first and CI green → merged at 44e2bcda5d2449a8bb3af5c5d0dd29fe6219afec
 
 ## Completion Report
 
