@@ -1,0 +1,1141 @@
+{
+  "pieces": [
+    {
+      "title": "Shuffle in G",
+      "tempo": 120,
+      "time": "4/4",
+      "footnote": "Shuffle feel: play eighths swung.",
+      "systems": [
+        {
+          "measures": [
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "G7",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ],
+              "repeatStart": true
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "measures": [
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "C7",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "G7",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "measures": [
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "D7",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "9"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "9"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "9"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "4"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "C7",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 5,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 4,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "pick": "down"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end",
+                  "pick": "up"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "5"
+                    }
+                  ],
+                  "duration": "quarter"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 6,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 5,
+                      "fret": "7"
+                    }
+                  ],
+                  "duration": "quarter",
+                  "finger": "3"
+                }
+              ]
+            },
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "start",
+                  "chord": "D7",
+                  "arc": true,
+                  "arcLabel": "P"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 1,
+                      "fret": "1"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "middle"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 2,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "middle",
+                  "arc": true,
+                  "arcLabel": "H"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 2,
+                      "fret": "4"
+                    }
+                  ],
+                  "duration": "eighth",
+                  "beam": "end"
+                },
+                {
+                  "notes": [
+                    {
+                      "string": 4,
+                      "fret": "4"
+                    },
+                    {
+                      "string": 3,
+                      "fret": "5"
+                    },
+                    {
+                      "string": 2,
+                      "fret": "4"
+                    }
+                  ],
+                  "duration": "half",
+                  "mark": "let ring"
+                }
+              ],
+              "repeatEnd": true
+            }
+          ]
+        },
+        {
+          "measures": [
+            {
+              "events": [
+                {
+                  "notes": [
+                    {
+                      "string": 4,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 3,
+                      "fret": "4"
+                    },
+                    {
+                      "string": 2,
+                      "fret": "3"
+                    },
+                    {
+                      "string": 1,
+                      "fret": "3"
+                    }
+                  ],
+                  "duration": "half",
+                  "chord": "G"
+                },
+                {
+                  "notes": [],
+                  "duration": "half"
+                }
+              ],
+              "finalBar": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "questions": []
+}
