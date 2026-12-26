@@ -269,3 +269,193 @@ public enum ContentsLayout {
 
     public static func pageCount(for count: Int) -> Int { max(1, (count + perPage - 1) / perPage) }
 }
+
+// MARK: - Об'єднання, розділення й повторне розпізнавання (SC-4, SC-5, SC-21)
+
+/// Дві частини сторінки після «Розділити» і цикли, що перетинали межу.
+public struct SplitResult: Equatable, Sendable {
+    public var first: Page
+    public var second: Page
+    public var droppedLoops: [LoopRange]
+}
+
+extension Page {
+    /// Кількість систем (рядків) п'єси; 0 без розпізнаних нот.
+    public var systemCount: Int { piece?.systems.count ?? 0 }
+
+    /// Наскрізний індекс такту `measure` системи `system`. `system == systemCount` дає `barCount`.
+    public func barIndex(system: Int, measure: Int) -> Int {
+        let systems = piece?.systems ?? []
+        return systems.prefix(max(0, system)).reduce(0) { $0 + $1.measures.count } + measure
+    }
+
+    /// Скани-джерела без повторів у порядку рядків: їх фото й порядок бачить Claude.
+    public var scanOrder: [UUID] {
+        var seen = Set<UUID>()
+        return sources.map(\.scanID).filter { seen.insert($0).inserted }
+    }
+
+    /// Ціль повторного розпізнавання: назва з рукопису (або сторінки) і місце п'єси на першому фото.
+    public var recognitionTarget: ClaudeProtocol.Target {
+        let written = piece?.title.trimmingCharacters(in: .whitespaces) ?? ""
+        return ClaudeProtocol.Target(title: written.isEmpty ? title : written,
+                                     firstImagePieceIndex: sources.first?.pieceIndex ?? 0,
+                                     imageCount: max(1, scanOrder.count))
+    }
+
+    /// «Об'єднати з наступною»: рядки, джерела, цикли й треки `next` дописуються після своїх.
+    /// `id`, назва й інші властивості — від `self`. Сусідні шматки того самого скана зливаються в одне посилання.
+    public func merged(with next: Page) -> Page {
+        var page = self
+        let systemShift = systemCount, barShift = barCount
+        if var piece = page.piece, let other = next.piece {
+            piece.systems += other.systems
+            page.piece = piece
+        } else if page.piece == nil {
+            page.piece = next.piece
+        }
+        page.hasClean = hasClean || next.hasClean
+        for var ref in next.sources {
+            ref.systems = ref.systems.map { ($0.lowerBound + systemShift)..<($0.upperBound + systemShift) }
+            if let last = page.sources.last, last.scanID == ref.scanID, last.pieceIndex == ref.pieceIndex,
+               let a = last.systems, let b = ref.systems, a.upperBound == b.lowerBound {
+                page.sources[page.sources.count - 1].systems = a.lowerBound..<b.upperBound
+                page.sources[page.sources.count - 1].continuesOnNext = ref.continuesOnNext
+            } else {
+                page.sources.append(ref)
+            }
+        }
+        page.loops = loops + next.loops.map { $0.shifted(by: barShift) }
+        page.backtracks = backtracks + next.backtracks
+        page.activeBacktrackID = activeBacktrackID ?? next.activeBacktrackID
+        page.questions = questions + next.questions
+        page.tags = tags + next.tags.filter { !tags.contains($0) }
+        page.note = [note, next.note].filter { !$0.isEmpty }.joined(separator: "\n")
+        return page
+    }
+
+    /// «Розділити» перед системою `k` (`1 ≤ k < systemCount`), інакше `nil`. Перша частина зберігає `id`,
+    /// треки, питання й нотатку; друга отримує новий `id`, назву «<назва> (2)» і теги.
+    /// Скан, що перетинає межу, є в обох частинах з обрізаними діапазонами.
+    public func split(atSystem k: Int) -> SplitResult? {
+        guard let piece, k >= 1, k < piece.systems.count else { return nil }
+        let barK = barIndex(system: k, measure: 0)
+        var head = piece, tail = piece
+        head.systems = Array(piece.systems[..<k])
+        tail.systems = Array(piece.systems[k...])
+
+        var firstSources: [ScanRef] = [], secondSources: [ScanRef] = []
+        for ref in sources {
+            guard let range = ref.systems else {
+                firstSources.append(ref)
+                continue
+            }
+            if range.upperBound <= k {
+                firstSources.append(ref)
+            } else if range.lowerBound >= k {
+                var moved = ref
+                moved.systems = (range.lowerBound - k)..<(range.upperBound - k)
+                secondSources.append(moved)
+            } else {
+                var before = ref, after = ref
+                before.systems = range.lowerBound..<k
+                before.continuesOnNext = false // ця частина закінчується посеред фото
+                after.systems = 0..<(range.upperBound - k)
+                firstSources.append(before)
+                secondSources.append(after)
+            }
+        }
+        let loops = LoopRange.split(self.loops, at: barK)
+
+        var first = self
+        first.piece = head
+        first.sources = firstSources
+        first.loops = loops.first
+
+        let second = Page(title: "\(title) (2)", titleEdited: false, createdAt: createdAt, tags: tags,
+                          hasClean: true, piece: tail, sources: secondSources, loops: loops.second)
+        return SplitResult(first: first, second: second, droppedLoops: loops.dropped)
+    }
+
+    /// Підставляє п'єсу повторного розпізнавання. Діапазони `sources` підганяються під нову кількість систем
+    /// (різниця йде в останні джерела), а цикли, що тепер виходять за кінець п'єси, відкидаються й повертаються.
+    /// Перевірку `tempoSource == .user` додає фаза 8.
+    public mutating func applyRecognized(piece: Piece, questions: [String]) -> [LoopRange] {
+        var piece = piece
+        piece.continuesFromPrevious = false
+        piece.continuesOnNext = false
+        apply(piece: piece, questions: questions)
+        resizeSources(to: piece.systems.count)
+        let bars = barCount
+        let dropped = loops.filter { $0.lastBar >= bars }
+        loops.removeAll { $0.lastBar >= bars }
+        return dropped
+    }
+
+    /// Зберігає кількість систем кожного джерела, а різницю додає останньому чи забирає з кінця.
+    private mutating func resizeSources(to total: Int) {
+        guard !sources.isEmpty, sources.allSatisfy({ $0.systems != nil }) else { return }
+        var counts = sources.map { $0.systems!.count }
+        var excess = counts.reduce(0, +) - total
+        if excess < 0 {
+            counts[counts.count - 1] -= excess
+        } else {
+            for index in counts.indices.reversed() where excess > 0 {
+                let cut = min(counts[index], excess)
+                counts[index] -= cut
+                excess -= cut
+            }
+        }
+        var start = 0
+        for index in sources.indices {
+            sources[index].systems = start..<(start + counts[index])
+            start += counts[index]
+        }
+    }
+}
+
+/// Що змінила ручна правка блокнота: які PDF перемалювати, які сторінки зникли, які цикли й скани відкинуто.
+public struct PageEdit: Equatable, Sendable {
+    public var rerender: [Page.ID]
+    public var removed: [Page.ID]
+    public var droppedLoops: [LoopRange]
+    /// Скани без посилань, прибрані з реєстру. Їхні файли видаляє `NotebookFiles.removeUnreferencedScans`.
+    public var droppedScans: [Scan]
+}
+
+extension Notebook {
+    /// Сторінку можна об'єднати з наступною, якщо обидві розпізнано.
+    public func canMerge(_ id: Page.ID) -> Bool {
+        guard let index = pages.firstIndex(where: { $0.id == id }), pages.indices.contains(index + 1) else { return false }
+        return pages[index].piece != nil && pages[index + 1].piece != nil
+    }
+
+    /// «Об'єднати з наступною» без мережі. `nil`, якщо об'єднувати нема з чим.
+    public mutating func merge(_ id: Page.ID) -> PageEdit? {
+        guard canMerge(id), let index = pages.firstIndex(where: { $0.id == id }) else { return nil }
+        let next = pages[index + 1]
+        pages[index] = pages[index].merged(with: next)
+        pages.remove(at: index + 1)
+        return PageEdit(rerender: [id], removed: [next.id], droppedLoops: [], droppedScans: dropUnreferencedScans())
+    }
+
+    /// «Розділити» перед системою `k` без мережі; друга частина стає одразу після першої.
+    public mutating func split(_ id: Page.ID, atSystem k: Int) -> PageEdit? {
+        guard let index = pages.firstIndex(where: { $0.id == id }), let result = pages[index].split(atSystem: k) else { return nil }
+        pages[index] = result.first
+        pages.insert(result.second, at: index + 1)
+        return PageEdit(rerender: [result.first.id, result.second.id], removed: [], droppedLoops: result.droppedLoops,
+                        droppedScans: dropUnreferencedScans())
+    }
+
+    /// Повторне розпізнавання композиції з усіх її фото: змінює лише сторінку `id`, навіть якщо ці фото
+    /// ділять інші сторінки. Повертає відкинуті цикли. Без жодної п'єси у відповіді кидає `Failure.noTabs`.
+    @discardableResult
+    public mutating func reRecognize(_ id: Page.ID, sheet: Sheet, target: ClaudeProtocol.Target) throws -> [LoopRange] {
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return [] }
+        guard let piece = ClaudeProtocol.pick(sheet, for: target) else {
+            throw ClaudeProtocol.Failure.noTabs(sheet.questions.joined(separator: " "))
+        }
+        return pages[index].applyRecognized(piece: piece, questions: sheet.questions)
+    }
+}
