@@ -30,6 +30,29 @@ public enum Playback {
         piece.tempo > 0 ? piece.tempo : defaultTempo
     }
 
+    /// Межі темпу, який можна вказати вручну, кнопками чи тапами.
+    public static let tempoRange: ClosedRange<Int> = 20...300
+
+    /// Темп у межах `tempoRange`.
+    public static func clampedTempo(_ bpm: Int) -> Int {
+        min(max(bpm, tempoRange.lowerBound), tempoRange.upperBound)
+    }
+
+    /// Темп після кнопки «−5», «−1», «+1» чи «+5»: обрізається до `tempoRange`.
+    public static func steppedTempo(_ tempo: Int, by step: Int) -> Int {
+        clampedTempo(tempo + step)
+    }
+
+    /// Темп за тапами (`TapTempo.bpm`), округлений до цілого й обрізаний до `tempoRange`. `nil`, поки тапів замало.
+    public static func tapTempo(taps: [TimeInterval]) -> Int? {
+        TapTempo.bpm(taps: taps).map { clampedTempo(Int($0.rounded())) }
+    }
+
+    /// Темп в аркуші не вказаний: програвач грає в `defaultTempo` і пропонує вказати справжній (SC-16).
+    public static func needsTempoPrompt(piece: Piece) -> Bool {
+        piece.tempo == 0
+    }
+
     /// Доля, що звучить зараз:
     /// `startBeat + max(0, framesRendered − countInFrames − latencyFrames) / sampleRate · tempo · speed / 60`.
     /// Під час відліку й поки перші кадри ще в дорозі до динаміка, позиція стоїть на `startBeat`.
