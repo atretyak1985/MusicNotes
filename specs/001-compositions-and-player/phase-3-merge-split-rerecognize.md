@@ -85,8 +85,8 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] Тест без сиріт: після merge і split на тимчасовій теці кількість файлів у `scans/` дорівнює кількості `Notebook.scans`
 - [x] `swift test` проходить повністю, зокрема наявний `testRequestBody`
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
-- [ ] [MANUAL] Кроки B.4 і B.5 з `quickstart.md` (SC-4, SC-5) пройдено на симуляторі iPhone 18 Pro
-- [ ] [LAND] PR фази злито в main
+- [x] [MANUAL] Кроки B.4 і B.5 з `quickstart.md` (SC-4, SC-5) пройдено на симуляторі iPhone 18 Pro
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
@@ -169,6 +169,10 @@ outcome: done
 risks: ["ScanRef ranges wrong after split", "re-recognized piece with a different system count leaves stale ScanRef ranges", "NotebookStore is UIKit-bound, so merge/split/re-recognition must also exist as Notebook-level Core functions to be testable by swift test", "same scan referenced twice after split→merge would send a duplicate image"]
 confidence: 0.7
 ```
+
+## Decisions
+
+- **D-17** (auto: merge) — autopilot merged change request https://github.com/atretyak1985/MusicNotes/pull/8 — verify, review, test-first and CI green → merged at ec39320f097e173edd0a736970a0298a8583461d
 
 ## Completion Report
 
