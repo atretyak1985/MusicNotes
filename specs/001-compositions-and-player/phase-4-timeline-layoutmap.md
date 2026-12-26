@@ -112,6 +112,38 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: BarNumbering.firstBars
+    evidence: TabNotebook/Core/Timeline.swift:173
+  - id: Mark.moved
+    evidence: TabNotebook/Core/Drawing.swift:22
+  - id: Event.quarters
+    evidence: TabNotebook/Core/Score.swift:184
+drift: []
+checked_callers:
+  - TabNotebook/App/PDFRenderer.swift:7
+  - Tests/CoreTests/CoreTests.swift:37
+  - Tests/CoreTests/CoreTests.swift:51
+  - Tests/CoreTests/CoreTests.swift:57
+  - Tests/CoreTests/CoreTests.swift:64
+  - Tests/CoreTests/CoreTests.swift:66
+  - Tests/CoreTests/CoreTests.swift:68
+  - Tools/Preview/main.swift:34
+  - Tools/Preview/main.swift:39
+source: daemon
+written_at: "2026-12-26T15:08:57Z"
+```
+
 ## Forecast
 
 ```yaml
