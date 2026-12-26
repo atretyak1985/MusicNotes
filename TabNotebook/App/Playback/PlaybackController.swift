@@ -85,10 +85,16 @@ final class PlaybackController {
         return bar.bar + 1
     }
 
-    /// Підставляє п'єсу сторінки: `page.sheet?.pieces.first`. Нова п'єса зупиняє програвання.
+    /// Підставляє п'єсу сторінки: `page.sheet?.pieces.first`. Нова п'єса зупиняє програвання;
+    /// та сама п'єса з іншим темпом (`NotebookStore.setTempo`) лише міняє темп (`applyTempo`).
     func load(sheet: Sheet?) {
         let next = sheet?.pieces.first
         guard next != piece || timeline == nil else { return }
+        if let next, let current = piece, timeline != nil, Self.differsOnlyInTempo(next, current) {
+            piece = next
+            applyTempo(of: next)
+            return
+        }
         stop()
         selection = nil
         // Зняття виділення переносить позицію за старими Timeline; нова п'єса завжди починається з початку.
@@ -98,7 +104,27 @@ final class PlaybackController {
         unavailableReason = Playback.unavailableReason(sheet: sheet)
         timeline = next.map(Timeline.init(piece:))
         tempo = next.map(Playback.effectiveTempo(piece:)) ?? Playback.defaultTempo
-        tempoSpecified = (next?.tempo ?? 0) > 0
+        tempoSpecified = next.map { !Playback.needsTempoPrompt(piece: $0) } ?? false
+    }
+
+    /// Новий темп тієї самої п'єси. Під час гри розклад перебудовується від поточної долі (і в циклі виділення),
+    /// без відліку; позиція рахується ще за старим темпом, тож береться до зміни.
+    private func applyTempo(of piece: Piece) {
+        tempoSpecified = !Playback.needsTempoPrompt(piece: piece)
+        let next = Playback.effectiveTempo(piece: piece)
+        guard next != tempo else { return }
+        if isActive { tick() }
+        let wasActive = isActive
+        if wasActive { halt() }
+        tempo = next
+        if wasActive { start(from: beat, countIn: false) }
+    }
+
+    private static func differsOnlyInTempo(_ a: Piece, _ b: Piece) -> Bool {
+        var a = a
+        a.tempo = b.tempo
+        a.tempoSource = b.tempoSource
+        return a == b
     }
 
     func togglePlay() {

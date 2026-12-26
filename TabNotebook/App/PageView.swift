@@ -32,7 +32,9 @@ struct PageView: View {
                 }
             }
             .ignoresSafeArea(edges: .bottom)
-            .safeAreaInset(edge: .bottom, spacing: 0) { TransportBar(playback: playback) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                TransportBar(page: page, playback: playback) { editing = true }
+            }
             status
         }
         .background(Color(.secondarySystemBackground))
@@ -52,7 +54,7 @@ struct PageView: View {
         .sheet(isPresented: $fixing) { FixView(page: page) }
         .sheet(isPresented: $showingSettings) { SettingsView() }
         .sheet(isPresented: $splitting) { SplitView(page: page) }
-        .alert("Увага", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
+        .alert("Цикл видалено", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
             Button("Гаразд") {}
         } message: {
             Text(store.notice ?? "")
@@ -176,12 +178,24 @@ private struct PageInfoView: View {
     @State private var title: String
     @State private var tags: String
     @State private var note: String
+    @State private var tempo: String
 
     init(page: Page) {
         self.page = page
         _title = State(initialValue: page.title)
         _tags = State(initialValue: page.tags.joined(separator: ", "))
         _note = State(initialValue: page.note)
+        _tempo = State(initialValue: (page.piece?.tempo).flatMap { $0 > 0 ? String($0) : nil } ?? "")
+    }
+
+    /// Порожнє поле — темп не змінюється; інакше ціле в `Playback.tempoRange`.
+    private enum TempoInput: Equatable { case unchanged, value(Int), invalid }
+
+    private var tempoInput: TempoInput {
+        let text = tempo.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return .unchanged }
+        guard let value = Int(text), Playback.tempoRange.contains(value) else { return .invalid }
+        return .value(value)
     }
 
     var body: some View {
@@ -195,6 +209,20 @@ private struct PageInfoView: View {
                 } footer: {
                     Text("Через кому. За ними можна шукати.")
                 }
+                if page.piece != nil {
+                    Section {
+                        TextField("не вказано", text: $tempo)
+                            .keyboardType(.numberPad)
+                            .accessibilityLabel("Темп, чвертей за хвилину")
+                    } header: {
+                        Text("Темп (♩ =)")
+                    } footer: {
+                        Text(tempoInput == .invalid
+                             ? "Ціле число від \(Playback.tempoRange.lowerBound) до \(Playback.tempoRange.upperBound)."
+                             : "Друкується на аркуші, за ним можна шукати. Повторне розпізнавання його не змінить.")
+                            .foregroundStyle(tempoInput == .invalid ? .red : .secondary)
+                    }
+                }
                 Section("Нотатка") { TextField("Що повторити, що спитати", text: $note, axis: .vertical).lineLimit(4...) }
             }
             .navigationTitle("Про сторінку")
@@ -204,9 +232,11 @@ private struct PageInfoView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Зберегти", systemImage: "checkmark") {
                         let list = tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                        store.edit(page.id, title: title, tags: list, note: note)
+                        let bpm: Int? = if case .value(let value) = tempoInput { value } else { nil }
+                        store.edit(page.id, title: title, tags: list, note: note, tempo: bpm)
                         dismiss()
                     }
+                    .disabled(tempoInput == .invalid)
                 }
             }
         }
