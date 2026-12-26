@@ -83,7 +83,7 @@ Report back: the commit list, the `swift test` summary line, the xcodebuild resu
 - [x] `swift test` проходить повністю
 - [x] `xcodebuild -project TabNotebook.xcodeproj -target TabNotebook -sdk iphonesimulator build` закінчується рядком `** BUILD SUCCEEDED **`
 - [ ] [MANUAL] Кроки C.1–C.4 і D.4 з `quickstart.md` (SC-9, SC-10, SC-11, SC-18, SC-19) пройдено на симуляторах iPhone 18 Pro і iPhone Duo, зокрема складання і розкладання Duo під час гри
-- [ ] [LAND] PR фази злито в main
+- [x] [LAND] PR фази злито в main
 
 ## Risks
 
