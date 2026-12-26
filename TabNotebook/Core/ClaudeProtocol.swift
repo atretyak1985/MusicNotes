@@ -74,22 +74,69 @@ public enum ClaudeProtocol {
         return object(["pieces": list(piece), "questions": list(string)], required: ["pieces", "questions"])
     }
 
+    /// Цільова п'єса повторного розпізнавання композиції (`contracts/claude-recognition.md`).
+    public struct Target: Equatable, Sendable {
+        /// Назва з рукопису; за нею `pick` вибирає п'єсу, якщо Claude повернув кілька.
+        public var title: String
+        /// Номер п'єси серед вправ першого фото, від 0.
+        public var firstImagePieceIndex: Int
+        /// Скільки фото в запиті.
+        public var imageCount: Int
+
+        public init(title: String, firstImagePieceIndex: Int, imageCount: Int) {
+            self.title = title
+            self.firstImagePieceIndex = firstImagePieceIndex
+            self.imageCount = imageCount
+        }
+
+        /// Абзац запиту, що каже Claude, яку саме вправу переписати.
+        var prompt: String {
+            let name = title.isEmpty ? "без назви" : "«\(title)»"
+            let number = firstImagePieceIndex + 1
+            guard imageCount > 1 else {
+                return "Перепиши лише одну вправу з цього фото: \(name). Вона є вправою №\(number) на фото. "
+                    + "Поверни pieces з рівно одним елементом. Інші вправи на цьому фото ігноруй."
+            }
+            return "На фото \(imageCount) \(Self.pages(imageCount)). Перепиши лише одну вправу: \(name). "
+                + "Вона є вправою №\(number) на першому фото і продовжується на наступних. "
+                + "Поверни pieces з рівно одним елементом. Інші вправи на цих фото ігноруй."
+        }
+
+        /// «2 послідовні сторінки», але «5 послідовних сторінок».
+        private static func pages(_ count: Int) -> String {
+            let tens = count % 100, ones = count % 10
+            return (2...4).contains(ones) && !(12...14).contains(tens) ? "послідовні сторінки" : "послідовних сторінок"
+        }
+    }
+
+    /// Перше розпізнавання одного фото: обгортка над `body(images:target:current:correction:)` без цілі.
     /// `correction` — що виправити у вже розпізнаному `current`.
     public static func body(jpeg: Data, current: Sheet? = nil, correction: String? = nil) throws -> Data {
-        var prompt = "Перепиши табулатуру з цього фото."
+        try body(images: [jpeg], target: nil, current: current, correction: correction)
+    }
+
+    /// Запит з фото в порядку `Page.sources` і одним текстовим блоком після них. `target` обмежує відповідь
+    /// однією п'єсою композиції; `current` + `correction` просять виправити вже переписане.
+    public static func body(images: [Data], target: Target?, current: Sheet?, correction: String?) throws -> Data {
+        var prompt = target?.prompt ?? "Перепиши табулатуру з цього фото."
         if let current, let correction {
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
             let json = String(decoding: try encoder.encode(current), as: UTF8.self)
-            prompt = """
+            let correctionBlock = """
             Ось фото рукопису й те, як його вже переписано:
             <current>\(json)</current>
 
             Власник блокнота просить виправити:
             <correction>\(correction)</correction>
 
-            Поверни всю сторінку з цим виправленням. Решту залиш без змін. З questions прибери те, що вже з'ясовано.
+            Поверни всю \(target == nil ? "сторінку" : "вправу") з цим виправленням. Решту залиш без змін. \
+            З questions прибери те, що вже з'ясовано.
             """
+            prompt = target.map { "\($0.prompt)\n\n\(correctionBlock)" } ?? correctionBlock
+        }
+        let imageBlocks: [[String: Any]] = images.map { jpeg in
+            ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": jpeg.base64EncodedString()]]
         }
         let request: [String: Any] = [
             "model": model,
@@ -98,12 +145,17 @@ public enum ClaudeProtocol {
             "fallbacks": "default",
             "system": instructions,
             "output_config": ["effort": "high", "format": ["type": "json_schema", "schema": schema]],
-            "messages": [["role": "user", "content": [
-                ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": jpeg.base64EncodedString()]],
-                ["type": "text", "text": prompt],
-            ]]],
+            "messages": [["role": "user", "content": imageBlocks + [["type": "text", "text": prompt]]]],
         ]
         return try JSONSerialization.data(withJSONObject: request)
+    }
+
+    /// П'єса композиції з відповіді на повторне розпізнавання: єдина, або та, чия назва збігається з ціллю
+    /// без урахування регістру й діакритики, або перша. `nil`, якщо п'єс немає (`Failure.noTabs`).
+    public static func pick(_ sheet: Sheet, for target: Target) -> Piece? {
+        guard sheet.pieces.count > 1 else { return sheet.pieces.first }
+        let wanted = Page.fold(target.title.trimmingCharacters(in: .whitespaces))
+        return sheet.pieces.first { Page.fold($0.title.trimmingCharacters(in: .whitespaces)) == wanted } ?? sheet.pieces.first
     }
 
     public enum Failure: Error, Equatable, LocalizedError {
