@@ -116,6 +116,34 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: Page.fold
+    evidence: TabNotebook/Core/Notebook.swift:188 (internal; ClaudeProtocol is in the same Core module)
+  - id: NotebookFiles.removeUnreferencedScans
+    evidence: TabNotebook/Core/NotebookFiles.swift:71
+  - id: Notebook.dropUnreferencedScans
+    evidence: TabNotebook/Core/Notebook.swift:232
+  - id: Stitcher.previousTail
+    evidence: TabNotebook/Core/Stitch.swift:20
+drift: []
+checked_callers:
+  - Tests/CoreTests/CoreTests.swift:130
+  - TabNotebook/App/RootView.swift:19
+  - TabNotebook/App/RootView.swift:124
+source: daemon
+written_at: "2026-12-26T17:14:21Z"
+```
+
 ## Forecast
 
 ```yaml
