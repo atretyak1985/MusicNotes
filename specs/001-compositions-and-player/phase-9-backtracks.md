@@ -122,6 +122,32 @@ stop_if:
   - criterion impossible
 ```
 
+## Review
+
+```yaml
+kind: review
+round: 1
+verdict: PASS
+complete: true
+scope_left: []
+findings: []
+resolves: []
+ids:
+  - id: TapAlignment.align
+    evidence: TabNotebook/Core/TapTempo.swift:36
+  - id: TapTempo.minimumTaps
+    evidence: TabNotebook/Core/TapTempo.swift:5
+  - id: Page.backtracks
+    evidence: TabNotebook/Core/Notebook.swift:78
+  - id: Page.activeBacktrackID
+    evidence: TabNotebook/Core/Notebook.swift:80
+drift: []
+checked_callers:
+  - TabNotebook/App/RootView.swift:124
+source: daemon
+written_at: "2026-12-26T19:46:36Z"
+```
+
 ## Forecast
 
 ```yaml
