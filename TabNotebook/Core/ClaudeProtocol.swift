@@ -37,6 +37,11 @@ public enum ClaudeProtocol {
     - Обрізані краї сусідніх сторінок пропускай. Закреслене пропускай.
     - Напис під вправою, який пояснює позначку, — footnote.
 
+    Кожна вправа на сторінці — окремий елемент pieces. continuesFromPrevious = true, якщо перша вправа на фото не має назви \
+    і її перший рядок не починається з розміру, тобто це продовження вправи з попередньої сторінки. continuesOnNext = true, \
+    якщо остання вправа на фото обривається без кінцевої подвійної риски внизу сторінки. В усіх інших випадках обидва false. \
+    Для вправ посередині сторінки обидва завжди false.
+
     Перед відповіддю перевір, що тривалості в кожному такті складаються в розмір, а кожна цифра стоїть на правильній струні.
     Якщо на фото немає табулатури, поверни порожній pieces і поясни в questions.
     """
@@ -64,7 +69,8 @@ public enum ClaudeProtocol {
         let piece = object([
             "title": string, "tempo": ["type": "integer"], "time": string, "footnote": string,
             "systems": list(object(["measures": list(measure)], required: ["measures"])),
-        ], required: ["title", "tempo", "time", "footnote", "systems"])
+            "continuesFromPrevious": bool, "continuesOnNext": bool,
+        ], required: ["title", "tempo", "time", "footnote", "systems", "continuesFromPrevious", "continuesOnNext"])
         return object(["pieces": list(piece), "questions": list(string)], required: ["pieces", "questions"])
     }
 

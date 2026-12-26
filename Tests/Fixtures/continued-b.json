@@ -1,0 +1,10 @@
+{"pieces": [
+  {"title": "", "tempo": 0, "time": "", "footnote": "", "continuesFromPrevious": true, "continuesOnNext": false, "systems": [
+    {"measures": [{"events": [{"notes": [{"string": 4, "fret": "2"}], "duration": "whole"}]}]},
+    {"measures": [{"finalBar": true, "events": [{"notes": [{"string": 6, "fret": "0"}, {"string": 1, "fret": "0"}], "duration": "whole"}]}]},
+    {"measures": [{"events": [{"notes": [{"string": 3, "fret": "2"}], "duration": "whole"}]}]}
+  ]},
+  {"title": "Вальс", "tempo": 120, "time": "3/4", "footnote": "", "continuesFromPrevious": false, "continuesOnNext": false, "systems": [
+    {"measures": [{"finalBar": true, "events": [{"notes": [{"string": 5, "fret": "3"}], "duration": "half", "dotted": true}]}]}
+  ]}
+], "questions": []}

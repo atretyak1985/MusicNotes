@@ -1,0 +1,4 @@
+{"pieces": [{"title": "Етюд мі мінор", "tempo": 80, "time": "4/4", "footnote": "", "continuesFromPrevious": false, "continuesOnNext": true, "systems": [
+  {"measures": [{"events": [{"notes": [{"string": 6, "fret": "0"}], "duration": "half"}, {"notes": [{"string": 3, "fret": "0"}], "duration": "half"}]}]},
+  {"measures": [{"events": [{"notes": [{"string": 5, "fret": "2"}], "duration": "whole"}]}]}
+]}], "questions": ["Рядок 2: лад 2 чи 3?"]}
