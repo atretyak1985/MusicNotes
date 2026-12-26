@@ -26,8 +26,9 @@ final class LayoutMapTests: XCTestCase {
             Expected(name: "all-marks", counts: [194], checksum: 13625649.63,
                      first: .text("Усі знаки", CGPoint(x: 297.64, y: 55.0), size: 17.0, bold: true, anchor: .middle),
                      last: .text("Gmaj7", CGPoint(x: 322.64000000000004, y: 661.6514285714286), size: 14.0, bold: true, anchor: .start)),
-            Expected(name: "g-blues", counts: [521], checksum: 24292703.061,
-                     first: .text("G Blues", CGPoint(x: 297.64, y: 60.0), size: 22.0, bold: true, anchor: .middle),
+            // `g-blues.json` не відстежується git (.gitignore), тож третьою фікстурою служить `blues-shuffle.json`.
+            Expected(name: "blues-shuffle", counts: [521], checksum: 24294074.061,
+                     first: .text("Shuffle in G", CGPoint(x: 297.64, y: 60.0), size: 22.0, bold: true, anchor: .middle),
                      last: .text("Shuffle feel: play eighths swung.", CGPoint(x: 38.0, y: 728.0), size: 10.0, bold: false, anchor: .start)),
         ]
         for e in expected {
