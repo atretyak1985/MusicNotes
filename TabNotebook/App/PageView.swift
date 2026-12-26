@@ -12,6 +12,7 @@ struct PageView: View {
     @State private var editing = false
     @State private var fixing = false
     @State private var showingSettings = false
+    @State private var splitting = false
 
     private struct LoadKey: Equatable { var original: Bool; var clean: Bool; var revision: Int }
 
@@ -41,6 +42,12 @@ struct PageView: View {
         .sheet(isPresented: $editing) { PageInfoView(page: page) }
         .sheet(isPresented: $fixing) { FixView(page: page) }
         .sheet(isPresented: $showingSettings) { SettingsView() }
+        .sheet(isPresented: $splitting) { SplitView(page: page) }
+        .alert("Увага", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
+            Button("Гаразд") {}
+        } message: {
+            Text(store.notice ?? "")
+        }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -61,6 +68,10 @@ struct PageView: View {
                 Button("Прочитати фото заново", systemImage: "arrow.clockwise") { recognize() }
                     .disabled(store.working.contains(page.id))
             }
+            Button("Об'єднати з наступною", systemImage: "rectangle.stack.badge.plus") { store.merge(page.id) }
+                .disabled(!store.book.canMerge(page.id) || busy(page.id) || neighbor(1).map(busy) ?? true)
+            Button("Розділити", systemImage: "scissors") { splitting = true }
+                .disabled(page.systemCount < 2 || busy(page.id))
             Button("Попередня сторінка", systemImage: "chevron.left") { step(-1) }.disabled(neighbor(-1) == nil)
             Button("Наступна сторінка", systemImage: "chevron.right") { step(1) }.disabled(neighbor(1) == nil)
         }
@@ -104,6 +115,8 @@ struct PageView: View {
         Task { await store.recognize(page.id) }
     }
 
+    private func busy(_ id: Page.ID) -> Bool { store.working.contains(id) }
+
     private func neighbor(_ offset: Int) -> Page.ID? {
         guard let number = store.book.number(of: page.id) else { return nil }
         let index = number - 1 + offset
@@ -112,6 +125,34 @@ struct PageView: View {
 
     private func step(_ offset: Int) {
         if let id = neighbor(offset) { selection = id }
+    }
+}
+
+/// Вибір рядка, перед яким сторінка розділяється на дві.
+private struct SplitView: View {
+    @Environment(NotebookStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let page: Page
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(Array(2...max(2, page.systemCount)), id: \.self) { row in
+                        Button("Розділити перед рядком \(row)", systemImage: "scissors") {
+                            store.split(page.id, atSystem: row - 1)
+                            dismiss()
+                        }
+                    }
+                } footer: {
+                    Text("Рядки до вибраного лишаються на цій сторінці, решта переходить на нову сторінку одразу після неї. Треки лишаються тут. Збережений цикл, що перетинає межу, буде видалено.")
+                }
+            }
+            .navigationTitle("Розділити")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Скасувати", systemImage: "xmark") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

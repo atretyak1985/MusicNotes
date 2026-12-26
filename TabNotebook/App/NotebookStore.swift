@@ -9,6 +9,8 @@ final class NotebookStore {
     /// Блокнот не вдалося прочитати. Поки це так, нічого не записуємо, щоб не затерти дані.
     private(set) var loadError: String?
     var alert: String?
+    /// Попередження після ручної правки чи повторного розпізнавання (відкинуті цикли). Показує `PageView`.
+    var notice: String?
     private(set) var working: Set<Page.ID> = []
     private(set) var failures: [Page.ID: String] = [:]
     private(set) var hasKey = Keychain.apiKey != nil
@@ -197,9 +199,17 @@ final class NotebookStore {
             UIApplication.shared.endBackgroundTask(background)
         }
         do {
-            let jpeg = try Data(contentsOf: files.scanURL(source.scanID))
-            // Фото — лише перший скан, тож і виправляємо лише його частину склеєної композиції.
-            let sheet = try await Recognizer.sheet(jpeg: jpeg, key: key, current: correction == nil ? nil : Stitcher.firstPart(of: page), correction: correction)
+            let sheet: Sheet
+            let target = page.recognitionTarget
+            if page.piece == nil {
+                // Заглушка: перше читання одного фото, далі як під час імпорту.
+                sheet = try await Recognizer.sheet(jpeg: try Data(contentsOf: files.scanURL(source.scanID)), key: key)
+            } else {
+                // Розпізнана композиція: усі її фото в порядку рядків і ціль, щоб Claude переписав лише її.
+                let images = try page.scanOrder.map { try Data(contentsOf: files.scanURL($0)) }
+                sheet = try await Recognizer.sheet(images: images, target: target, key: key,
+                                                   current: correction == nil ? nil : page.sheet, correction: correction)
+            }
             guard let current = self.page(id), let index = book.pages.firstIndex(where: { $0.id == id }) else { return nil } // видалили, поки чекали
             if current.piece == nil {
                 // Заглушка стає K композиціями на тому самому місці змісту; перша зберігає її id. Перша п'єса,
@@ -226,16 +236,13 @@ final class NotebookStore {
                 revision += 1
                 return shown
             } else {
-                // Повторне читання вже розпізнаної композиції: беремо її п'єсу з відповіді. Склеєна композиція
-                // міняє лише частину з першого скана, дописане з наступних фото лишається.
-                let target = sheet.pieces.count > 1 && sheet.pieces.indices.contains(source.pieceIndex) ? source.pieceIndex : 0
-                guard sheet.pieces.indices.contains(target) else {
-                    failures[id] = "Claude не знайшов нот на фото."
-                    return nil
-                }
-                let reread = Stitcher.reread(current, piece: sheet.pieces[target], questions: sheet.questions)
-                if let clean = reread.sheet { try PDFRenderer.pdf(sheet: clean).write(to: files.cleanURL(id), options: .atomic) }
-                update(id) { $0 = reread }
+                // Повторне читання композиції з усіх її фото змінює лише її, навіть якщо ці фото ділять інші сторінки.
+                var edited = book
+                let dropped = try edited.reRecognize(id, sheet: sheet, target: target)
+                if let clean = edited.pages[index].sheet { try PDFRenderer.pdf(sheet: clean).write(to: files.cleanURL(id), options: .atomic) }
+                book = edited
+                saveOrAlert()
+                announce(dropped) { "Цикл «\($0)» виходив за кінець п'єси після повторного розпізнавання й видалений." }
             }
             revision += 1
             return id
@@ -243,6 +250,66 @@ final class NotebookStore {
             failures[id] = error.localizedDescription
             return nil
         }
+    }
+
+    // MARK: Об'єднати й розділити
+
+    /// «Об'єднати з наступною»: миттєво, без Claude. Скани другої сторінки переходять до першої, її PDF видаляється.
+    func merge(_ id: Page.ID) {
+        guard let next = book.pages.firstIndex(where: { $0.id == id }).map({ $0 + 1 }), book.pages.indices.contains(next) else { return }
+        let nextID = book.pages[next].id
+        // Розпізнавання, що вже йде, записало б результат у сторінку, якої більше немає.
+        guard !working.contains(id), !working.contains(nextID) else { return }
+        var edited = book
+        guard let change = edited.merge(id) else { return }
+        guard commit(edited, change, failure: "Не вдалося об'єднати сторінки") else { return }
+        redirect = redirect.mapValues { $0 == nextID ? id : $0 }
+        failures[nextID] = nil
+    }
+
+    /// «Розділити» перед рядком `system + 1`: друга частина стає наступною сторінкою змісту.
+    func split(_ id: Page.ID, atSystem system: Int) {
+        guard !working.contains(id) else { return }
+        var edited = book
+        guard let change = edited.split(id, atSystem: system) else { return }
+        guard commit(edited, change, failure: "Не вдалося розділити сторінку") else { return }
+        announce(change.droppedLoops) { "Цикл «\($0)» охоплював межу розділення й видалений." }
+    }
+
+    /// Малює нові PDF, записує індекс, а вже потім прибирає файли зниклих сторінок і скани без посилань.
+    /// Якщо запис не вдався, блокнот і PDF повертаються до попереднього стану.
+    private func commit(_ edited: Notebook, _ change: PageEdit, failure: String) -> Bool {
+        guard loadError == nil else { return false }
+        let previous = book
+        do {
+            for id in change.rerender {
+                guard let sheet = edited.pages.first(where: { $0.id == id })?.sheet else { continue }
+                try PDFRenderer.pdf(sheet: sheet).write(to: files.cleanURL(id), options: .atomic)
+            }
+            book = edited
+            try save()
+        } catch {
+            book = previous
+            for id in change.rerender {
+                if let sheet = previous.pages.first(where: { $0.id == id })?.sheet {
+                    try? PDFRenderer.pdf(sheet: sheet).write(to: files.cleanURL(id), options: .atomic)
+                } else {
+                    try? FileManager.default.removeItem(at: files.cleanURL(id))
+                }
+            }
+            alert = "\(failure): \(error.localizedDescription)"
+            return false
+        }
+        for id in change.removed { try? FileManager.default.removeItem(at: files.cleanURL(id)) }
+        try? files.removeUnreferencedScans(in: book)
+        revision += 1
+        return true
+    }
+
+    /// Одне попередження на кожен відкинутий цикл.
+    private func announce(_ loops: [LoopRange], _ message: (String) -> String) {
+        guard !loops.isEmpty else { return }
+        notice = loops.map { message($0.name) }.joined(separator: "\n")
     }
 
     // MARK: Експорт

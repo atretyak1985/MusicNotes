@@ -9,11 +9,18 @@ enum Recognizer {
         return URLSession(configuration: config)
     }()
 
+    /// Перше розпізнавання одного фото.
     static func sheet(jpeg: Data, key: String, current: Sheet? = nil, correction: String? = nil) async throws -> Sheet {
+        try await sheet(images: [jpeg], target: nil, key: key, current: current, correction: correction)
+    }
+
+    /// Фото композиції в порядку `sources`; `target` каже, яку п'єсу з них переписати.
+    static func sheet(images: [Data], target: ClaudeProtocol.Target?, key: String,
+                      current: Sheet? = nil, correction: String? = nil) async throws -> Sheet {
         var request = URLRequest(url: ClaudeProtocol.endpoint)
         request.httpMethod = "POST"
         for (name, value) in ClaudeProtocol.headers(key: key) { request.setValue(value, forHTTPHeaderField: name) }
-        request.httpBody = try ClaudeProtocol.body(jpeg: jpeg, current: current, correction: correction)
+        request.httpBody = try ClaudeProtocol.body(images: images, target: target, current: current, correction: correction)
 
         let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
