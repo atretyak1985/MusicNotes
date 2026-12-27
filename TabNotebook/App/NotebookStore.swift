@@ -45,7 +45,48 @@ final class NotebookStore {
             loadError = error.localizedDescription
             return
         }
-        if !book.seeded { seed() }
+        if book.seeded { applyStarterNotes() } else { seed() }
+        applyStarterTracks()
+    }
+
+    /// Блокноти, створені до появи нот у стартових аркушах. Збій до запису індексу нічого не втрачає:
+    /// наступний запуск намалює ті самі PDF ще раз.
+    private func applyStarterNotes() {
+        var edited = book
+        let changed = edited.applyStarterNotes(StarterPages.sheets())
+        guard !changed.isEmpty else { return }
+        do {
+            try render(changed)
+            try edited.encoded().write(to: files.indexURL, options: .atomic)
+            book = edited
+        } catch {
+            alert = "Не вдалося оновити стартові аркуші: \(error.localizedDescription)"
+        }
+    }
+
+    /// Копії без запису індексу прибере `removeUnreferencedAudio` під час наступного запуску, і спроба повториться.
+    private func applyStarterTracks() {
+        guard book.seeded else { return }
+        var edited = book
+        let added = edited.applyStarterTracks(StarterPages.tracks())
+        guard edited != book else { return }
+        do {
+            for (track, file) in added {
+                guard let source = StarterPages.trackURL(file) else { continue }
+                try files.copyAudio(from: source, for: track)
+            }
+            try edited.encoded().write(to: files.indexURL, options: .atomic)
+            book = edited
+        } catch {
+            alert = "Не вдалося додати бектреки: \(error.localizedDescription)"
+        }
+    }
+
+    private func render(_ pages: [Page]) throws {
+        for page in pages {
+            guard let sheet = page.sheet else { continue }
+            try PDFRenderer.pdf(sheet: sheet).write(to: files.cleanURL(page.id), options: .atomic)
+        }
     }
 
     /// Перехід з v1: копія `notebook.v1.json` → фото в `scans/` → нові PDF → атомарний запис v2 → видалення старих фото.
@@ -69,10 +110,9 @@ final class NotebookStore {
 
     private func seed() {
         do {
-            for item in StarterPages.load() {
-                try item.pdf.write(to: files.cleanURL(item.page.id), options: .atomic)
-                book.pages.append(item.page)
-            }
+            let starters = StarterPages.load()
+            try render(starters)
+            book.pages += starters
             book.seeded = true
             try save()
         } catch {
@@ -156,6 +196,61 @@ final class NotebookStore {
         }
     }
 
+    // MARK: Перенесення між пристроями
+
+    /// Увесь блокнот одним файлом для AirDrop, «Файлів» чи месенджера.
+    func exportArchive() async throws -> URL {
+        let book = book, files = files
+        let date = Date.now.formatted(.iso8601.year().month().day())
+        let url = URL.temporaryDirectory.appending(path: "\(Theme.appName) \(date).\(NotebookTransfer.fileExtension)")
+        try await Task.detached { try NotebookTransfer.export(book, from: files, to: url) }.value
+        return url
+    }
+
+    func openArchive(_ url: URL) async throws -> ImportedNotebook {
+        try await Task.detached {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return try NotebookTransfer.open(url)
+        }.value
+    }
+
+    /// `replacing` ставить блокнот з файлу замість тутешнього, інакше його сторінки додаються в кінець.
+    /// Файли → індекс → прибирання зайвого, тож збій посередині лишає тутешній блокнот робочим.
+    /// - Returns: скільки сторінок додано.
+    @discardableResult
+    func importArchive(_ imported: ImportedNotebook, replacing: Bool) throws -> Int {
+        guard loadError == nil else { return 0 }
+        var edited = replacing ? imported.notebook : book
+        let added = replacing ? (pages: edited.pages, scans: edited.scans) : edited.merge(imported.notebook)
+        edited.seeded = true
+        try NotebookTransfer.copyFiles(of: added.pages, scans: added.scans, from: imported.files, to: files)
+        try render(added.pages.filter { $0.hasClean && !FileManager.default.fileExists(atPath: files.cleanURL($0.id).path) })
+        try edited.encoded().write(to: files.indexURL, options: .atomic)
+        let kept = Set(edited.pages.map(\.id)), old = book.pages
+        book = edited
+        failures = [:]
+        redirect = [:]
+        revision += 1
+        if replacing {
+            for page in old where !kept.contains(page.id) { try? FileManager.default.removeItem(at: files.cleanURL(page.id)) }
+            try? files.removeUnreferencedScans(in: book)
+            try? files.removeUnreferencedAudio(in: book)
+        }
+        discard(imported)
+        return added.pages.count
+    }
+
+    /// Видаляє тимчасову теку розпакованого файлу.
+    func discard(_ imported: ImportedNotebook) { try? FileManager.default.removeItem(at: imported.files.folder) }
+
+    /// «Усе правильно»: питання Claude звірено з рукописом, тож воно більше не показується.
+    func settleQuestion(_ id: Page.ID, _ question: String) {
+        update(id) { page in
+            if let index = page.questions.firstIndex(of: question) { page.questions.remove(at: index) }
+        }
+    }
+
     // MARK: Темп і цикли
 
     /// Темп від користувача (D-7): друкується на аркуші, тож PDF перемальовується, а `revision` росте.
@@ -192,12 +287,14 @@ final class NotebookStore {
     /// Копіює вибраний у «Файлах» трек у `audio/<id>.<ext>` і додає його до сторінки: назва — ім'я файлу
     /// без розширення, темп — темп композиції, такт 1 на 0 с. Перший трек стає активним.
     /// Якщо індекс не записався, копія видаляється, щоб не лишити файл без власника.
-    func importBacktrack(_ id: Page.ID, url: URL) {
-        guard loadError == nil, let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
+    /// - Returns: трек сторінки з тим самим вмістом. Тоді нічого не додано, поки не викликати з `again`.
+    @discardableResult
+    func importBacktrack(_ id: Page.ID, url: URL, again: Bool = false) -> Backtrack? {
+        guard loadError == nil, let index = book.pages.firstIndex(where: { $0.id == id }) else { return nil }
         let ext = url.pathExtension.lowercased()
         guard Backtrack.fileExtensions.contains(ext) else {
             alert = "Цей формат не підтримується. Підходять файли mp3, m4a, wav і aac."
-            return
+            return nil
         }
         let bpm = book.pages[index].piece.map(Playback.effectiveTempo(piece:)) ?? Playback.defaultTempo
         let name = url.deletingPathExtension().lastPathComponent
@@ -205,11 +302,12 @@ final class NotebookStore {
         // Файл з «Файлів» доступний лише між start/stop, інакше копіювання падає з помилкою доступу.
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if !again, let same = files.duplicate(of: url, in: book.pages[index]) { return same }
         do {
             try files.copyAudio(from: url, for: track)
         } catch {
             alert = "Не вдалося додати трек: \(error.localizedDescription)"
-            return
+            return nil
         }
         let previous = book
         book.pages[index].addBacktrack(track)
@@ -217,9 +315,10 @@ final class NotebookStore {
             try save()
         } catch {
             book = previous
-            try? files.removeAudio(track)
+            try? files.removeAudio(track, unusedIn: book)
             alert = "Не вдалося зберегти трек: \(error.localizedDescription)"
         }
+        return nil
     }
 
     /// Прибирає трек зі сторінки, а після запису індексу — його файл. Активний трек скидає вибір на «Без треку».
@@ -234,7 +333,7 @@ final class NotebookStore {
             alert = "Не вдалося видалити трек: \(error.localizedDescription)"
             return
         }
-        try? files.removeAudio(removed)
+        try? files.removeAudio(removed, unusedIn: book)
     }
 
     /// `nil` — «Без треку».
@@ -259,22 +358,22 @@ final class NotebookStore {
     /// Видаляє сторінку, її чистий аркуш і треки, а фото — лише коли на нього більше ніхто не посилається.
     func delete(_ id: Page.ID) {
         // Без прочитаного блокнота кожен скан здавався б зайвим.
-        guard loadError == nil, let page = page(id) else { return }
-        let id = page.id
-        redirect = redirect.filter { $0.value != id }
-        book.pages.removeAll { $0.id == id }
-        book.dropUnreferencedScans()
-        failures[id] = nil
+        guard loadError == nil, let id = page(id)?.id else { return }
+        let previous = book
+        book.removePage(id)
         do {
             try save()
-            // Файли — після запису індексу: збій лишить зайвий файл, а не посилання на відсутній.
-            try? files.removeUnreferencedScans(in: book)
-            try? FileManager.default.removeItem(at: files.cleanURL(id))
-            try? files.removeAudio(for: page)
-            try? files.removeUnreferencedAudio(in: book)
         } catch {
+            book = previous
             alert = "Не вдалося видалити сторінку: \(error.localizedDescription)"
+            return
         }
+        redirect = redirect.filter { $0.value != id }
+        failures[id] = nil
+        // Файли — після запису індексу: збій лишить зайвий файл, а не посилання на відсутній.
+        try? files.removeUnreferencedScans(in: book)
+        try? FileManager.default.removeItem(at: files.cleanURL(id))
+        try? files.removeUnreferencedAudio(in: book)
     }
 
     // MARK: Розпізнавання
@@ -424,7 +523,7 @@ final class NotebookStore {
 
     func exportBook() -> URL? {
         let items = book.pages.compactMap { page in document(for: page, original: false).map { (title: page.title, document: $0) } }
-        return PDFRenderer.book(items).flatMap { write($0, name: "Мої ноти") }
+        return PDFRenderer.book(items).flatMap { write($0, name: Theme.appName) }
     }
 
     private func write(_ data: Data, name: String) -> URL? {

@@ -200,6 +200,8 @@ public struct Notebook: Codable, Equatable, Sendable {
     public var scans: [Scan]
     /// Стартові аркуші вже додано; після видалення вони не повертаються.
     public var seeded: Bool
+    /// Бектреки стартових композицій уже додавалися.
+    public var starterTracksAdded = false
 
     public init(pages: [Page] = [], scans: [Scan] = [], seeded: Bool = false) {
         self.version = Self.currentVersion
@@ -208,7 +210,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         self.seeded = seeded
     }
 
-    enum CodingKeys: String, CodingKey { case version, pages, scans, seeded }
+    enum CodingKeys: String, CodingKey { case version, pages, scans, seeded, starterTracksAdded }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -216,6 +218,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         pages = try c.decodeIfPresent([Page].self, forKey: .pages) ?? []
         scans = try c.decodeIfPresent([Scan].self, forKey: .scans) ?? []
         seeded = try c.decodeIfPresent(Bool.self, forKey: .seeded) ?? false
+        starterTracksAdded = try c.decodeIfPresent(Bool.self, forKey: .starterTracksAdded) ?? false
     }
 
     /// Вміст `notebook.json`. Ключі відсортовано, щоб той самий блокнот завжди давав ті самі байти.
@@ -226,6 +229,12 @@ public struct Notebook: Codable, Equatable, Sendable {
     }
 
     public func scan(_ id: Scan.ID) -> Scan? { scans.first { $0.id == id } }
+
+    /// Прибирає сторінку й фото, на які більше ніхто не посилається. Стартова сторінка потім не повертається: `seeded` лишається.
+    public mutating func removePage(_ id: Page.ID) {
+        pages.removeAll { $0.id == id }
+        dropUnreferencedScans()
+    }
 
     /// Прибирає з реєстру скани, на які не посилається жодна сторінка. Файли видаляє `NotebookFiles`.
     @discardableResult

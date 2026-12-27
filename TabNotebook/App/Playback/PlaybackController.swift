@@ -63,7 +63,10 @@ final class PlaybackController {
 
     /// Чому грати нічого, або `nil`.
     private(set) var unavailableReason: String? = Playback.noNotesReason
+    /// Темп, у якому грає програвач: оригінал або тимчасовий (`changeTempo`).
     private(set) var tempo = Playback.defaultTempo
+    /// Темп з аркуша. Його міняє лише збереження (`NotebookStore.setTempo`).
+    private(set) var originalTempo = Playback.defaultTempo
     /// Темп записаний в аркуші (а не `Playback.defaultTempo`).
     private(set) var tempoSpecified = false
     /// Грає лише трек від 0 с (`auditionTrack`, вирівнювання тапами).
@@ -115,15 +118,23 @@ final class PlaybackController {
         piece = next
         unavailableReason = Playback.unavailableReason(sheet: sheet)
         timeline = next.map(Timeline.init(piece:))
-        tempo = next.map(Playback.effectiveTempo(piece:)) ?? Playback.defaultTempo
+        originalTempo = next.map(Playback.effectiveTempo(piece:)) ?? Playback.defaultTempo
+        tempo = originalTempo
         tempoSpecified = next.map { !Playback.needsTempoPrompt(piece: $0) } ?? false
     }
 
-    /// Новий темп тієї самої п'єси. Під час гри розклад перебудовується від поточної долі (і в циклі виділення),
-    /// без відліку; позиція рахується ще за старим темпом, тож береться до зміни.
+    /// Новий оригінальний темп тієї самої п'єси; тимчасовий темп після цього скидається.
     private func applyTempo(of piece: Piece) {
         tempoSpecified = !Playback.needsTempoPrompt(piece: piece)
-        let next = Playback.effectiveTempo(piece: piece)
+        originalTempo = Playback.effectiveTempo(piece: piece)
+        changeTempo(to: originalTempo)
+    }
+
+    /// Тимчасовий темп: аркуш лишається з оригінальним, і при новому відкритті сторінки грає знову він.
+    /// Під час гри розклад перебудовується від поточної долі (і в циклі виділення), без відліку;
+    /// позиція рахується ще за старим темпом, тож береться до зміни.
+    func changeTempo(to bpm: Int) {
+        let next = Playback.clampedTempo(bpm)
         guard next != tempo else { return }
         if isActive { tick() }
         let wasActive = isActive

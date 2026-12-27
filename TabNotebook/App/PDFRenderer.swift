@@ -46,9 +46,11 @@ enum PDFRenderer {
         return book.dataRepresentation()
     }
 
-    private static func draw(_ mark: Mark, in context: CGContext) {
-        context.setStrokeColor(UIColor.black.cgColor)
-        context.setFillColor(UIColor.black.cgColor)
+    /// PDF малюється чорним системним шрифтом; вигляд «Екран» передає свій колір і шрифт.
+    static func draw(_ mark: Mark, in context: CGContext, color: UIColor = .black,
+                     font makeFont: (CGFloat, Bool) -> UIFont = { .systemFont(ofSize: $0, weight: $1 ? .bold : .regular) }) {
+        context.setStrokeColor(color.cgColor)
+        context.setFillColor(color.cgColor)
         switch mark {
         case let .line(a, b, width):
             context.setLineWidth(width)
@@ -80,8 +82,8 @@ enum PDFRenderer {
                 context.fillPath()
             }
         case let .text(text, point, size, bold, anchor):
-            let font = UIFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
-            let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.black])
+            let font = makeFont(size, bold)
+            let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
             var x = point.x
             switch anchor {
             case .start: break

@@ -53,20 +53,17 @@ final class FittingPDFView: PDFView {
 struct PDFPreview: UIViewRepresentable {
     let document: PDFDocument
     /// Програвач і карта аркуша. Задані обидва лише для чистого аркуша: тоді поверх PDF лежить `PlaybackOverlay`
-    /// з курсором і виділенням циклу. Без них (рукопис) — звичайний перегляд.
+    /// з курсором і циклом. Без них (рукопис) — звичайний перегляд.
     var playback: PlaybackController?
     var map: LayoutMap?
+    var loops: [LoopRange] = []
 
-    @MainActor final class Coordinator {
-        let overlay = PlaybackOverlay()
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> PDFSurface { PDFSurface() }
 
     func makeUIView(context: Context) -> PDFView {
         let view = FittingPDFView()
         view.displayMode = .singlePageContinuous
-        view.backgroundColor = .secondarySystemBackground
+        view.backgroundColor = Theme.ground
         view.autoScales = true   // перераховує масштаб, коли екран складають чи повертають
         view.document = document
         updateOverlay(on: view, context: context)
@@ -81,19 +78,18 @@ struct PDFPreview: UIViewRepresentable {
         updateOverlay(on: view, context: context)
     }
 
-    static func dismantleUIView(_ view: PDFView, coordinator: Coordinator) {
-        coordinator.overlay.detach()
-    }
+    static func dismantleUIView(_ view: PDFView, coordinator: PDFSurface) { coordinator.detach() }
 
-    /// Overlay лише додається поверх `FittingPDFView`: масштабування самого PDFView не змінюється.
+    /// Шар лише додається поверх `FittingPDFView`: масштабування самого PDFView не змінюється.
     private func updateOverlay(on view: PDFView, context: Context) {
-        let overlay = context.coordinator.overlay
+        let surface = context.coordinator
         if let playback, let map {
-            overlay.controller = playback
-            overlay.map = map
-            overlay.attach(to: view)
+            surface.overlay.controller = playback
+            surface.overlay.map = map
+            surface.overlay.loops = loops
+            surface.attach(to: view)
         } else {
-            overlay.detach()
+            surface.detach()
         }
     }
 }

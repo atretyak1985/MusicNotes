@@ -88,15 +88,17 @@ public struct NotebookFiles: Sendable {
         try manager.copyItem(at: source, to: target)
     }
 
-    /// Видаляє файл треку, якщо він є.
-    public func removeAudio(_ track: Backtrack) throws {
+    /// Видаляє файл треку, якщо на нього більше не посилається жодна сторінка `notebook`.
+    /// Викликати після збереження індексу, з якого трек уже прибрано.
+    public func removeAudio(_ track: Backtrack, unusedIn notebook: Notebook) throws {
         let target = audioURL(track)
-        if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+        let used = notebook.pages.lazy.flatMap(\.backtracks).contains { audioURL($0) == target }
+        if !used, FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
     }
 
-    /// Видаляє файли всіх треків сторінки. Файл належить лише одній сторінці (D-9), тож перевіряти інших не треба.
-    public func removeAudio(for page: Page) throws {
-        for track in page.backtracks { try removeAudio(track) }
+    /// Трек сторінки з тим самим вмістом, що й файл `source`. Назви не порівнюються.
+    public func duplicate(of source: URL, in page: Page) -> Backtrack? {
+        page.backtracks.first { FileManager.default.contentsEqual(atPath: audioURL($0).path, andPath: source.path) }
     }
 
     /// Імена файлів `audio/<UUID>.<ext>` без власника в `notebook.json`, за абеткою. Інші імена не враховуються.
