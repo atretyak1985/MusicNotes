@@ -11,13 +11,33 @@ public struct Backtrack: Codable, Identifiable, Equatable, Sendable {
     public var offsetSeconds: Double
     /// Темп треку в чвертях за хвилину.
     public var bpm: Double
+    /// Початок нот задано (на екрані «Де починаються ноти» або стартовим треком). Щойно доданий трек його не має.
+    public var startIsSet: Bool
+    /// Грати запис від початку, разом зі вступом до такту 1 (`TrackIntro`).
+    public var playsIntro: Bool
 
-    public init(id: UUID = UUID(), name: String, fileExtension: String, offsetSeconds: Double = 0, bpm: Double) {
+    public init(id: UUID = UUID(), name: String, fileExtension: String, offsetSeconds: Double = 0, bpm: Double,
+                startIsSet: Bool? = nil, playsIntro: Bool = true) {
         self.id = id
         self.name = name
         self.fileExtension = fileExtension
         self.offsetSeconds = offsetSeconds
         self.bpm = bpm
+        self.startIsSet = startIsSet ?? (offsetSeconds != 0)
+        self.playsIntro = playsIntro
+    }
+
+    /// `startIsSet` і `playsIntro` з'явилися у версії 1.0 (4). У старішому блокноті ненульовий початок означає,
+    /// що трек уже вирівняно.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(UUID.self, forKey: .id),
+                  name: try c.decode(String.self, forKey: .name),
+                  fileExtension: try c.decode(String.self, forKey: .fileExtension),
+                  offsetSeconds: try c.decode(Double.self, forKey: .offsetSeconds),
+                  bpm: try c.decode(Double.self, forKey: .bpm),
+                  startIsSet: try c.decodeIfPresent(Bool.self, forKey: .startIsSet),
+                  playsIntro: try c.decodeIfPresent(Bool.self, forKey: .playsIntro) ?? true)
     }
 }
 
@@ -63,9 +83,7 @@ extension Backtrack {
 
     /// Трек після кнопки підлаштування початку такту 1.
     public func nudged(offsetBy seconds: Double) -> Backtrack {
-        var track = self
-        track.offsetSeconds += seconds
-        return track
+        starting(at: offsetSeconds + seconds)
     }
 
     /// Трек після кнопки підлаштування темпу; темп обрізається до `bpmRange`.

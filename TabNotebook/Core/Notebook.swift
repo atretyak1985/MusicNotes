@@ -498,13 +498,23 @@ extension Page {
     }
 
     /// Вирівнювання (D-11): темп треку (обрізається до `Backtrack.bpmRange`) і секунда такту 1.
+    /// `startIsSet: false` — змінено лише темп, а початок нот ще не вибрано.
     /// `false`, якщо треку немає або значення непридатні.
     @discardableResult
-    public mutating func align(_ id: Backtrack.ID, bpm: Double, offset: Double) -> Bool {
+    public mutating func align(_ id: Backtrack.ID, bpm: Double, offset: Double, startIsSet: Bool = true) -> Bool {
         guard bpm > 0, bpm.isFinite, offset.isFinite,
               let index = backtracks.firstIndex(where: { $0.id == id }) else { return false }
         backtracks[index].bpm = Backtrack.clampedBPM(bpm)
         backtracks[index].offsetSeconds = offset
+        backtracks[index].startIsSet = startIsSet
+        return true
+    }
+
+    /// Грати вступ запису чи починати одразу з такту 1.
+    @discardableResult
+    public mutating func setPlaysIntro(_ id: Backtrack.ID, _ value: Bool) -> Bool {
+        guard let index = backtracks.firstIndex(where: { $0.id == id }) else { return false }
+        backtracks[index].playsIntro = value
         return true
     }
 

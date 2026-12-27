@@ -69,6 +69,9 @@ struct TransportPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(position).font(Theme.name(24)).monospacedDigit().foregroundStyle(Color.ink)
                 if let reason = playback.unavailableReason { Text(reason).font(.subheadline).foregroundStyle(Color.muted) }
+                if let left = playback.timeToNotes {
+                    Text(IntroCountdown.text(left)).font(.subheadline).monospacedDigit().foregroundStyle(Color.muted)
+                }
             }
             Spacer(minLength: 0)
             Button(action: close) {
@@ -83,7 +86,8 @@ struct TransportPanel: View {
     }
 
     private var position: String {
-        playback.state == .countingIn ? "Відлік" : "Такт \(playback.barNumber) з \(max(1, page.barCount))"
+        if playback.timeToNotes != nil { return "Вступ" }
+        return playback.state == .countingIn ? "Відлік" : "Такт \(playback.barNumber) з \(max(1, page.barCount))"
     }
 
     private var tempo: some View {
@@ -211,6 +215,28 @@ struct TransportPanel: View {
             if taps.last == now { taps.removeAll() } // лічильник на кнопці гасне після паузи
         }
     }
+}
+
+/// Скільки лишилося до перших нот, поки грає вступ запису. Окремий вигляд, щоб лічба не перемальовувала всю сторінку.
+struct IntroCountdown: View {
+    let playback: PlaybackController
+
+    var body: some View {
+        if let left = playback.timeToNotes {
+            Text(Self.text(left))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color.muted)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.control, in: .capsule)
+                .overlay { Capsule().strokeBorder(Color.hairline) }
+                .padding(.bottom, 12)
+                .allowsHitTesting(false)
+        }
+    }
+
+    static func text(_ seconds: TimeInterval) -> String { "Ноти через \(Int(seconds.rounded(.up))) с" }
 }
 
 /// Стежить за петлею Duo: `true`, поки телефон напівскладений. На інших пристроях і старіших системах завжди `false`.

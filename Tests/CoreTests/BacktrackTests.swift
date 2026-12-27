@@ -139,14 +139,13 @@ final class BacktrackTests: XCTestCase {
 
     // MARK: SC-24
 
-    func testSC24_tapsAlignTrack() throws {
+    func testSC24_pressSetsStartAndTapsSetTempo() throws {
         var page = page()
         let a = track("Клік", bpm: 90)
         page.addBacktrack(a)
-        let taps = (0..<8).map { 2.0 + Double($0) * 0.5 }
-        let alignment = try XCTUnwrap(TapAlignment.align(taps: taps))
+        let bpm = try XCTUnwrap(TapTempo.bpm(taps: (0..<8).map { 9.0 + Double($0) * 0.5 }))
 
-        XCTAssertTrue(page.align(a.id, bpm: alignment.bpm, offset: alignment.offsetSeconds))
+        XCTAssertTrue(page.align(a.id, bpm: bpm, offset: a.starting(at: 2).offsetSeconds))
 
         XCTAssertEqual(page.backtracks[0].bpm, 120, accuracy: 0.5)
         XCTAssertEqual(page.backtracks[0].offsetSeconds, 2.0, accuracy: 0.02)

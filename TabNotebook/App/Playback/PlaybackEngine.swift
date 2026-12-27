@@ -66,7 +66,7 @@ final class PlaybackEngine {
     var isRunning: Bool { engine.isRunning }
 
     /// Секунда треку, що звучить зараз (рахується з позиції плеєра мінус затримка виходу), або `nil`, якщо трек не грає.
-    /// Для тапів вирівнювання: там трек грає від 0 с без циклу.
+    /// Для екрана «Де починаються ноти»: там трек грає сам, без циклу.
     var trackTime: TimeInterval? {
         guard let plan, let nodeTime = player.lastRenderTime, nodeTime.isSampleTimeValid,
               let playerTime = player.playerTime(forNodeTime: nodeTime), playerTime.sampleTime >= 0 else { return nil }
@@ -74,8 +74,11 @@ final class PlaybackEngine {
         return trackOrigin + played - AVAudioSession.sharedInstance().outputLatency * plan.rate
     }
 
+    /// Довжина відкритого файлу треку в секундах.
+    var trackLength: TimeInterval? { file.map { Double($0.length) / $0.processingFormat.sampleRate } }
+
     /// Зупиняє попереднє програвання й починає грати `renderer` з його кадру 0, а з `track` — і трек
-    /// з того самого моменту. `renderer == nil` грає лише трек (вирівнювання).
+    /// з того самого моменту. `renderer == nil` грає лише трек (`auditionTrack`).
     func start(_ renderer: PlaybackRenderer?, track: TrackPlan? = nil) throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .default)

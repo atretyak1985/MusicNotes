@@ -143,11 +143,15 @@ private extension Page {
     }
 
     /// `id` треків випадкові, тож той самий стартовий трек на двох телефонах має різні.
+    /// «Грати вступ» — звичка, а не вміст: через неї сторінка не дублюється.
     var withoutTrackIDs: Page {
         var page = self
         let blank = UUID(uuid: UUID_NULL)
         page.activeBacktrackID = activeBacktrack.map { _ in blank }
-        for index in page.backtracks.indices { page.backtracks[index].id = blank }
+        for index in page.backtracks.indices {
+            page.backtracks[index].id = blank
+            page.backtracks[index].playsIntro = true
+        }
         return page
     }
 }

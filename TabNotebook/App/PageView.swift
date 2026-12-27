@@ -65,6 +65,9 @@ struct PageView: View {
     var body: some View {
         VStack(spacing: 0) {
             notes
+                .overlay(alignment: .bottom) {
+                    if !showingControls { IntroCountdown(playback: playback) } // у панелі час до нот стоїть біля такту
+                }
             status
             if showingControls {
                 TransportPanel(page: page, playback: playback, stand: stand,
