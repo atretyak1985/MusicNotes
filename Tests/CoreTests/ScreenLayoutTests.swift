@@ -29,9 +29,17 @@ final class ScreenLayoutTests: XCTestCase {
     }
 
     func testBarsPerRowFollowWidth() {
-        for (width, bars) in [(402, 2), (466, 2), (626, 2), (520, 2), (820, 4)] as [(CGFloat, Int)] {
+        for (width, bars) in [(402, 2), (466, 2), (626, 2), (520, 2), (820, 4), (375, 2), (1032, 4), (1376, 4)] as [(CGFloat, Int)] {
             XCTAssertEqual(ScreenLayout(piece: piece, width: width).barsPerRow, bars, "\(width)")
         }
+    }
+
+    /// 642 — сторінка поруч зі змістом на iPad 13″ у портреті: чотири такти, а в щільній п'єсі три, щоб цифри не налазили.
+    func testNarrowPadPageKeepsDensePiecesReadable() {
+        let quarters = Measure([n(.quarter), n(.quarter), n(.quarter), n(.quarter)])
+        let simple = Piece(title: "Вправа", tempo: 90, systems: [System(measures: Array(repeating: quarters, count: 4))])
+        XCTAssertEqual(ScreenLayout(piece: simple, width: 642).barsPerRow, 4)
+        XCTAssertEqual(ScreenLayout(piece: piece, width: 642).barsPerRow, 3)
     }
 
     func testAllBarsHaveTheSameWidthIncludingTheLastRow() throws {

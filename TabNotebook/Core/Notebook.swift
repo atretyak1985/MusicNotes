@@ -78,6 +78,11 @@ public struct Page: Codable, Identifiable, Equatable, Sendable {
     public var backtracks: [Backtrack]
     /// `nil` — «Без треку».
     public var activeBacktrackID: UUID?
+    /// Коли додано до «На навчанні» й до обраних; `nil` — позначки немає. Див. `PageMark`.
+    public var learningSince: Date?
+    public var favoriteSince: Date?
+    /// Коли сторінку відкривали востаннє.
+    public var openedAt: Date?
 
     public init(id: UUID = UUID(), title: String, titleEdited: Bool = false, createdAt: Date = Date(),
                 tags: [String] = [], note: String = "", hasClean: Bool = false,
@@ -104,6 +109,7 @@ public struct Page: Codable, Identifiable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, titleEdited, createdAt, tags, note, hasClean, piece, questions, sources
         case knownChords, knownTempos, loops, backtracks, activeBacktrackID
+        case learningSince, favoriteSince, openedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -123,6 +129,9 @@ public struct Page: Codable, Identifiable, Equatable, Sendable {
         loops = try c.decodeIfPresent([LoopRange].self, forKey: .loops) ?? []
         backtracks = try c.decodeIfPresent([Backtrack].self, forKey: .backtracks) ?? []
         activeBacktrackID = try c.decodeIfPresent(UUID.self, forKey: .activeBacktrackID)
+        learningSince = try c.decodeIfPresent(Date.self, forKey: .learningSince)
+        favoriteSince = try c.decodeIfPresent(Date.self, forKey: .favoriteSince)
+        openedAt = try c.decodeIfPresent(Date.self, forKey: .openedAt)
     }
 
     public var hasOriginal: Bool { !sources.isEmpty }
@@ -340,6 +349,7 @@ extension Page {
         page.questions = questions + next.questions
         page.tags = tags + next.tags.filter { !tags.contains($0) }
         page.note = [note, next.note].filter { !$0.isEmpty }.joined(separator: "\n")
+        page.adoptMarks(of: next)
         return page
     }
 
@@ -381,8 +391,9 @@ extension Page {
         first.sources = firstSources
         first.loops = loops.first
 
-        let second = Page(title: "\(title) (2)", titleEdited: false, createdAt: createdAt, tags: tags,
+        var second = Page(title: "\(title) (2)", titleEdited: false, createdAt: createdAt, tags: tags,
                           hasClean: true, piece: tail, sources: secondSources, loops: loops.second)
+        second.adoptMarks(of: self)
         return SplitResult(first: first, second: second, droppedLoops: loops.dropped)
     }
 

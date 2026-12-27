@@ -354,6 +354,17 @@ final class NotebookStore {
         update(id) { $0.align(track, bpm: bpm, offset: offset) }
     }
 
+    func toggle(_ mark: PageMark, _ id: Page.ID) {
+        update(id) { $0.set(mark, !$0.has(mark)) }
+    }
+
+    /// Для порядку в «На навчанні» й «Обрані». Невдалий запис тут не варто показувати: ноти не змінилися.
+    func opened(_ id: Page.ID?) {
+        guard let id = page(id)?.id, let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
+        book.pages[index].openedAt = Date()
+        try? save()
+    }
+
     func move(from source: IndexSet, to destination: Int) {
         book.pages.move(fromOffsets: source, toOffset: destination)
         saveOrAlert()
