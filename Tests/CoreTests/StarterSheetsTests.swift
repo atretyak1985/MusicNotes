@@ -69,6 +69,46 @@ final class StarterSheetsTests: XCTestCase {
         XCTAssertEqual(book.pages, pages)
     }
 
+    /// Оновлення з версії зі стартовими нотами до збірки без них: сторінки, цикли й треки лишаються.
+    func testBuildWithoutStarterContentKeepsExistingNotebook() throws {
+        var book = Notebook(pages: [piece("Одна", tempo: 60), piece("А", tempo: 70)].map { Page(title: $0.title, hasClean: true, piece: $0) }, seeded: true)
+        _ = book.applyStarterTracks([StarterTrack(title: "Одна", file: "a.mp3", bpm: 60, offsetSeconds: 0)])
+        XCTAssertNotNil(book.pages[0].addLoop(name: "Соло", firstBar: 0, lastBar: 0))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let files = NotebookFiles(folder: folder), track = try XCTUnwrap(book.pages[0].backtracks.first)
+        let source = folder.appendingPathComponent("a.mp3")
+        try Data("звук".utf8).write(to: source)
+        try files.copyAudio(from: source, for: track)
+
+        // Те саме, що робить застосунок під час запуску, але стартових файлів у збірці вже немає.
+        var opened = try JSONDecoder().decode(Notebook.self, from: book.encoded())
+        try files.removeUnreferencedAudio(in: opened)
+        XCTAssertEqual(opened.applyStarterNotes([]), [])
+        XCTAssertTrue(opened.applyStarterTracks([]).isEmpty)
+        XCTAssertEqual(opened.pages.map(\.title), ["Одна", "А"])
+        XCTAssertEqual(opened.pages[0].loops, book.pages[0].loops)
+        XCTAssertEqual(opened.pages[0].backtracks, [track])
+        XCTAssertEqual(try Data(contentsOf: files.audioURL(track)), Data("звук".utf8))
+    }
+
+    /// Приклади, з якими відкривається блокнот нового користувача.
+    func testExamplePiecesAreCompleteAndCredited() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../TabNotebook/Resources/ExamplePieces.json").standardizedFileURL
+        let pieces = try JSONDecoder().decode([Sheet].self, from: Data(contentsOf: url)).flatMap(\.pieces)
+        XCTAssertEqual(pieces.map(\.title), ["Greensleeves", "Frère Jacques", "Ah ! vous dirai-je, maman"])
+        XCTAssertEqual(pieces.map { $0.systems.flatMap(\.measures).count }, [16, 8, 12])
+        for piece in pieces {
+            let sheet = Sheet(pieces: [piece])
+            XCTAssertTrue(piece.footnote.contains("народна мелодія"), piece.title)
+            XCTAssertNil(Playback.unavailableReason(sheet: sheet), piece.title)
+            XCTAssertEqual(sheet.rhythmWarnings(), [], piece.title)
+            XCTAssertEqual(ScoreLayout.pages(for: sheet).count, 1, piece.title)
+        }
+    }
+
     /// Справжні аркуші не в репозиторії, тож без файлу тест пропускається.
     func testBundledStarterSheetsAreComplete() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

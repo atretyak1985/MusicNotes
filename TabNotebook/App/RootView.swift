@@ -35,10 +35,11 @@ struct RootView: View {
                             }
                         }
                         .background(Color.ground)
-                        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { portrait = $0 }
                     }
                 }
             }
+            // Весь екран, а не колонка сторінки: та висока й тоді, коли зміст стоїть поруч.
+            .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { portrait = $0 }
             .onChange(of: selection) { old, new in
                 if new == nil { columns = .all } else if old == nil { columns = .detailOnly }
             }
@@ -50,6 +51,9 @@ struct RootView: View {
                 }
             } message: { _ in
                 Text("Ноти, фото рукопису, цикли й треки цієї сторінки зникнуть назавжди.")
+            }
+            .sheet(isPresented: Binding(get: { !store.awaitingConsent.isEmpty }, set: { _ in })) {
+                ConsentView { store.answerConsent($0) }
             }
             .alert("Помилка", isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } })) {
                 Button("Гаразд") {}

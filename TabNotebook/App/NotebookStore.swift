@@ -14,6 +14,10 @@ final class NotebookStore {
     private(set) var working: Set<Page.ID> = []
     private(set) var failures: [Page.ID: String] = [:]
     private(set) var hasKey = Keychain.apiKey != nil
+    /// Згода надсилати фото до Anthropic. Лише на цьому пристрої; після перевстановлення питаємо знову.
+    private(set) var consented = UserDefaults.standard.bool(forKey: "claudeConsent")
+    /// Сторінки, чиє розпізнавання чекає на відповідь у `ConsentView`.
+    private(set) var awaitingConsent: [Page.ID] = []
     /// Змінюється, коли оновлюється чистий аркуш, щоб екран перечитав файл.
     private(set) var revision = 0
     /// Заглушки, чий скан повністю дописався до хвоста попереднього скана: відкрита заглушка показує хвіст.
@@ -384,11 +388,29 @@ final class NotebookStore {
         hasKey = Keychain.apiKey != nil
     }
 
+    func setConsent(_ allowed: Bool) {
+        consented = allowed
+        UserDefaults.standard.set(allowed, forKey: "claudeConsent")
+    }
+
+    /// Відповідь на `ConsentView`: після «Дозволити» розпізнає сторінки, що чекали, після «Не зараз» лишає їх фотографіями.
+    func answerConsent(_ allowed: Bool) {
+        setConsent(allowed)
+        let ids = awaitingConsent
+        awaitingConsent = []
+        if allowed { Task { for id in ids { await recognize(id) } } }
+    }
+
+    /// Єдине місце, звідки фото йде до Claude: без згоди лише запам'ятовує сторінку й нічого не надсилає.
     /// Повертає сторінку, яку тепер показувати замість `id`: хвіст, якщо весь скан заглушки до нього дописався.
     @discardableResult
     func recognize(_ id: Page.ID, correction: String? = nil) async -> Page.ID? {
         let id = redirect[id] ?? id
         guard let page = page(id), let source = page.sources.first, !working.contains(id), let key = Keychain.apiKey else { return nil }
+        guard consented else {
+            if !awaitingConsent.contains(id) { awaitingConsent.append(id) }
+            return nil
+        }
         working.insert(id)
         failures[id] = nil
         // Дає трохи часу завершити, якщо застосунок згорнули.

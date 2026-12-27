@@ -1,6 +1,6 @@
 # My Notes
 
-Блокнот гітарних табулатур для iPhone, iPhone Duo та iPad. Скануєш рукопис, отримуєш чистий аркуш А4.
+Блокнот гітарних табулатур для iPhone та iPhone Duo. Скануєш рукопис, отримуєш чистий аркуш А4.
 
 ## Запуск
 
@@ -17,8 +17,9 @@
   - Плеєр: `Timeline.swift` і `PlaybackSchedule.swift` (події в часі, репризи й вольти), `LayoutMap.swift` і `CursorGeometry.swift` (де на аркуші стоїть курсор), `PluckSynth.swift`, `Fretboard.swift`, `Click.swift` і `PlaybackRenderer.swift` (звук нот і метронома), `TapTempo.swift`, `Loops.swift`, `Backtrack.swift`.
 - `TabNotebook/App` — екрани, зберігання, сканер, PDF.
   - `App/Playback` — рушій звуку на AVAudioEngine, панель керування, курсор і ручки циклу поверх аркуша, цикли, треки, вирівнювання треку.
-- `TabNotebook/Resources` — значок і шрифт Fira Sans Condensed (ліцензія OFL, `Fonts/OFL.txt`). Ноти стартових аркушів (`StarterSheets.json`) і їхні бектреки (`StarterTracks.json`, `StarterTracks/`) у репозиторій не входять: без них застосунок починає з порожнього блокнота.
+- `TabNotebook/Resources` — значок і шрифт Fira Sans Condensed (ліцензія OFL, `Fonts/OFL.txt`). Ноти стартових аркушів (`StarterSheets.json`) і їхні бектреки (`StarterTracks.json`, `StarterTracks/`) у репозиторій не входять. Без них новий блокнот починається з трьох народних мелодій (`ExamplePieces.json`, аранжування власні).
 - `Tools/Preview` — малює аркуш у SVG: `swift run Preview Tests/Fixtures/sample.json out`.
+- `scripts/check-store-content.sh` — крок збірки: Release падає, якщо в застосунок потрапили стартові аркуші чи аудіо. Самі файли з Release вилучає `EXCLUDED_SOURCE_FILE_NAMES`, у Debug вони лишаються.
 - `scripts/check-sc-coverage.sh` — перевіряє, що кожен критерій SC-1…SC-28 плану `specs/001-compositions-and-player` має тест або крок ручної перевірки.
 
 Дані лежать у Documents/Notebook застосунку: `notebook.json` (формат v2), фото сканів у `scans/`, аудіотреки в `audio/`, чисті аркуші `<id>.pdf`. Після переходу зі старого формату поруч лишається його незмінна копія `notebook.v1.json`.
