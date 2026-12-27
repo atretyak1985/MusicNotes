@@ -25,6 +25,7 @@ struct TrackStartView: View {
     }
 
     private var checking: Bool { player.isActive }
+    private var canCheck: Bool { player.unavailableReason == nil && draft.startIsSet }
 
     var body: some View {
         NavigationStack {
@@ -100,7 +101,8 @@ struct TrackStartView: View {
             .disabled(!draft.startIsSet)
             Button(checking ? "Зупинити перевірку" : "Перевірити",
                    systemImage: checking ? "stop.fill" : "metronome", action: toggleCheck)
-                .disabled(player.unavailableReason != nil || !draft.startIsSet)
+                .disabled(!canCheck)
+                .opacity(canCheck ? 1 : 0.4)
         } header: {
             Text("Початок нот")
         } footer: {
@@ -142,11 +144,16 @@ struct TrackStartView: View {
 
     private func stepRow(_ steps: [Double], label: @escaping (Double) -> String,
                          accessibility: @escaping (Double) -> String, apply: @escaping (Double) -> Void) -> some View {
-        HStack {
+        HStack(spacing: 6) {
             ForEach(steps, id: \.self) { step in
-                Button((step > 0 ? "+" : "−") + label(abs(step))) { apply(step) }
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity)
+                Button { apply(step) } label: {
+                    Text((step > 0 ? "+" : "−") + label(abs(step)))
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                }
                     .accessibilityLabel(accessibility(step))
             }
         }
@@ -242,11 +249,11 @@ private struct TrackScrubber: View {
             .foregroundStyle(Color.muted)
         }
         .disabled(shape.duration <= 0)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Місце в записі")
-        .accessibilityValue("\(Backtrack.clock(time)) з \(Backtrack.clock(shape.duration))")
-        .accessibilityAdjustableAction { direction in
-            player.seekAudition(to: min(max(0, time + (direction == .increment ? 1 : -1)), shape.duration))
+        .accessibilityRepresentation {
+            Slider(value: Binding(get: { time }, set: { player.seekAudition(to: $0) }), in: 0...max(shape.duration, 1), step: 1) {
+                Text("Місце в записі")
+            }
+            .accessibilityValue("\(Backtrack.clock(time)) з \(Backtrack.clock(shape.duration))")
         }
     }
 
