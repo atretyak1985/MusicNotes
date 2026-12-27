@@ -12,6 +12,9 @@ struct PageView: View {
     @State private var loaded = false
     @State private var share: ShareItem?
     @State private var editing = false
+    @State private var showingControls = false
+    /// «Вказати темп» у регуляторах: «Про сторінку» відкривається, коли модалка вже закрилася.
+    @State private var tempoRequested = false
     @State private var fixing = false
     @State private var showingSettings = false
     @State private var splitting = false
@@ -32,8 +35,8 @@ struct PageView: View {
                 }
             }
             .ignoresSafeArea(edges: .bottom)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                TransportBar(page: page, playback: playback) { editing = true }
+            if playback.failure != nil || playback.unavailableReason != nil {
+                banner { PlaybackNotice(playback: playback) }
             }
             status
         }
@@ -48,8 +51,21 @@ struct PageView: View {
         }
         .toolbar { toolbar }
         .onChange(of: page.piece, initial: true) { playback.load(sheet: page.sheet) }
+        .onChange(of: page.activeBacktrack, initial: true) {
+            playback.setTrack(page.activeBacktrack, url: page.activeBacktrack.map(store.audioURL))
+        }
+        .onAppear { PlayerDefaults.apply(to: playback) }
         .onDisappear { playback.stop() }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
+        .sheet(isPresented: $showingControls, onDismiss: {
+            if tempoRequested { editing = true }
+            tempoRequested = false
+        }) {
+            TransportPanel(page: page, playback: playback) {
+                tempoRequested = true
+                showingControls = false
+            }
+        }
         .sheet(isPresented: $editing) { PageInfoView(page: page) }
         .sheet(isPresented: $fixing) { FixView(page: page) }
         .sheet(isPresented: $showingSettings) { SettingsView() }
@@ -68,6 +84,8 @@ struct PageView: View {
                    systemImage: playback.isActive ? "pause.fill" : "play.fill") { playback.togglePlay() }
                 .disabled(playback.unavailableReason != nil)
                 .accessibilityHint(playback.unavailableReason ?? "")
+            Button("Регулятори програвача", systemImage: "slider.horizontal.3") { showingControls = true }
+                .disabled(playback.unavailableReason != nil)
             if page.hasClean, page.hasOriginal {
                 Button(showingOriginal ? "Чистий аркуш" : "Рукопис",
                        systemImage: showingOriginal ? "music.note.list" : "hand.draw") { showingOriginal.toggle() }
@@ -276,40 +294,6 @@ private struct FixView: View {
                     .disabled(correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.hasKey || store.working.contains(page.id))
                 }
             }
-        }
-    }
-}
-
-struct SettingsView: View {
-    @Environment(NotebookStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var key = ""
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    if store.hasKey {
-                        LabeledContent("Ключ", value: "збережено")
-                        Button("Видалити ключ", role: .destructive) { store.setKey(nil) }
-                    } else {
-                        SecureField("sk-ant-…", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("Зберегти") {
-                            store.setKey(key)
-                            key = ""
-                        }
-                        .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        Link("Створити ключ у Claude Console", destination: URL(string: "https://platform.claude.com/settings/keys")!)
-                    }
-                } header: {
-                    Text("Claude API")
-                } footer: {
-                    Text("З ключем кожна нова сторінка одразу надсилається до Claude й повертається чистим аркушем А4. Кожна сторінка платна, оплата йде з рахунку Claude API, окремого від підписки. Anthropic зберігає такі запити до 30 днів. Ключ лежить у Keychain цього пристрою. Без ключа працює все, крім перемальовування.")
-                }
-            }
-            .navigationTitle("Налаштування")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово", systemImage: "checkmark") { dismiss() } } }
         }
     }
 }

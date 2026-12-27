@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// Панель програвача під аркушем: гра/пауза, темп, позиція, швидкість, метроном, відлік і гучності,
+/// Регулятори програвача в модалці, що відкривається кнопкою біля «Грати», тож ноти вони не перекривають: гра/пауза, темп, позиція, швидкість, метроном, відлік і гучності,
 /// кнопки темпу й тап-темп (SC-15), пропозиція вказати темп (SC-16), збережені цикли (SC-20),
 /// бектреки з гучністю треку (SC-13, SC-22).
-/// Для сторінки без розпізнаних нот показує лише причину, чому грати нічого (SC-27).
-struct TransportBar: View {
+struct TransportPanel: View {
     @Environment(NotebookStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     let page: Page
     @Bindable var playback: PlaybackController
     /// «Вказати темп»: відкриває «Про сторінку» з полем темпу.
     var specifyTempo: () -> Void = {}
-    @State private var expanded = true
     /// Моменти тапів (с); після паузи понад `tapReset` починається новий відлік.
     @State private var taps: [TimeInterval] = []
     @State private var savingLoop: LoopDraft?
@@ -19,27 +18,26 @@ struct TransportBar: View {
     @State private var draggingSpeed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let reason = playback.unavailableReason {
-                Label(reason, systemImage: "speaker.slash")
-                    .foregroundStyle(.secondary)
-            } else {
-                header
-                if expanded { controls }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    controls
+                    PlaybackNotice(playback: playback)
+                }
+                .font(.callout)
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding()
+                .frame(maxWidth: .infinity)
             }
-            if let failure = playback.failure {
-                Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            .navigationTitle("Програвач")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Згорнути", systemImage: "chevron.down") { dismiss() } }
             }
         }
-        .font(.callout)
-        .padding(12)
-        .frame(maxWidth: 560, alignment: .leading)
-        .background(.regularMaterial, in: .rect(cornerRadius: 16))
-        .padding(.horizontal)
-        .padding(.bottom, 8)
-        .onChange(of: page.activeBacktrack, initial: true) {
-            playback.setTrack(page.activeBacktrack, url: page.activeBacktrack.map(store.audioURL))
-        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private var header: some View {
@@ -52,7 +50,7 @@ struct TransportBar: View {
             Text(tempoText)
                 .monospacedDigit()
                 .accessibilityLabel(tempoAccessibility)
-            if !playback.tempoSpecified {
+            if !playback.tempoSpecified, !tempoChanged {
                 Button("Вказати темп", action: specifyTempo)
                     .buttonStyle(.bordered)
                     .accessibilityHint("Відкриває поле темпу в інформації про сторінку")
@@ -62,13 +60,6 @@ struct TransportBar: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .accessibilityLabel(positionText)
-            Button(expanded ? "Сховати регулятори" : "Показати регулятори",
-                   systemImage: expanded ? "chevron.down" : "slider.horizontal.3") {
-                withAnimation(.snappy) { expanded.toggle() }
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.bordered)
-            .accessibilityLabel(expanded ? "Сховати регулятори" : "Показати регулятори")
         }
     }
 
@@ -76,7 +67,7 @@ struct TransportBar: View {
         HStack(spacing: 6) {
             ForEach([-5, -1, 1, 5], id: \.self) { step in
                 Button(step > 0 ? "+\(step)" : "−\(-step)") {
-                    store.setTempo(page.id, bpm: Playback.steppedTempo(playback.tempo, by: step))
+                    playback.changeTempo(to: Playback.steppedTempo(playback.tempo, by: step))
                 }
                 .monospacedDigit()
                 .disabled(!canStep(step))
@@ -87,6 +78,7 @@ struct TransportBar: View {
                 .accessibilityHint("Тапай у такт щонайменше чотири рази")
         }
         .buttonStyle(.bordered)
+        if tempoChanged { originalTempo }
         HStack(spacing: 8) {
             LoopsMenu(page: page, playback: playback)
             Button("Зберегти цикл", systemImage: "plus.circle") {
@@ -151,12 +143,31 @@ struct TransportBar: View {
         })
     }
 
+    private var tempoChanged: Bool { playback.tempo != playback.originalTempo }
+
+    /// Оригінал видно, поки грає інший темп: до нього можна повернутись або замінити його поточним.
+    private var originalTempo: some View {
+        HStack(spacing: 8) {
+            Text(playback.tempoSpecified ? "Оригінал: \(playback.originalTempo)" : "Не вказано")
+                .monospacedDigit()
+                .lineLimit(1)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(playback.tempoSpecified ? "Оригінальний темп \(playback.originalTempo)" : "В аркуші темп не вказано")
+            Spacer(minLength: 0)
+            Button("Повернути") { playback.changeTempo(to: playback.originalTempo) }
+                .accessibilityLabel("Повернути темп \(playback.originalTempo)")
+            Button("Зберегти") { store.setTempo(page.id, bpm: playback.tempo) }
+                .accessibilityLabel("Зберегти темп \(playback.tempo) як оригінальний")
+        }
+        .buttonStyle(.bordered)
+    }
+
     private var tempoText: String {
-        playback.tempoSpecified ? "♩ = \(playback.tempo)" : "♩ = \(playback.tempo) (не вказано)"
+        playback.tempoSpecified || tempoChanged ? "♩ = \(playback.tempo)" : "♩ = \(playback.tempo) (не вказано)"
     }
 
     private var tempoAccessibility: String {
-        playback.tempoSpecified ? "Темп \(playback.tempo) чвертей за хвилину"
+        playback.tempoSpecified || tempoChanged ? "Темп \(playback.tempo) чвертей за хвилину"
             : "Темп \(playback.tempo) чвертей за хвилину, в аркуші не вказано"
     }
 
@@ -172,20 +183,33 @@ struct TransportBar: View {
     private static let tapWindow = 8
 
     private func canStep(_ step: Int) -> Bool {
-        Playback.steppedTempo(playback.tempo, by: step) != playback.tempo || !playback.tempoSpecified
+        Playback.steppedTempo(playback.tempo, by: step) != playback.tempo
     }
 
-    /// Тап-темп (SC-15): від четвертого тапу кожен тап ставить округлений темп (`Playback.tapTempo`).
+    /// Тап-темп (SC-15): від четвертого тапу кожен тап тимчасово ставить округлений темп (`Playback.tapTempo`).
     private func tap() {
         let now = ProcessInfo.processInfo.systemUptime
         if let last = taps.last, now - last > Self.tapReset { taps.removeAll() }
         taps.append(now)
         if taps.count > Self.tapWindow { taps.removeFirst(taps.count - Self.tapWindow) }
-        if let bpm = Playback.tapTempo(taps: taps) { store.setTempo(page.id, bpm: bpm) }
+        if let bpm = Playback.tapTempo(taps: taps) { playback.changeTempo(to: bpm) }
         let mark = now
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.tapReset))
             if taps.last == mark { taps.removeAll() } // лічильник на кнопці гасне після паузи
+        }
+    }
+}
+
+/// Чому грати нічого (SC-27) або остання помилка звуку. Порожньо, коли все гаразд, тож місця під аркушем не займає.
+struct PlaybackNotice: View {
+    let playback: PlaybackController
+
+    var body: some View {
+        if let failure = playback.failure {
+            Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        } else if let reason = playback.unavailableReason {
+            Label(reason, systemImage: "speaker.slash").foregroundStyle(.secondary)
         }
     }
 }

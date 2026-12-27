@@ -9,6 +9,9 @@ xcuserdata/
 
 # Ноти лишаються тільки на цьому Mac
 TabNotebook/Resources/StarterPages.pdf
+TabNotebook/Resources/StarterSheets.json
+TabNotebook/Resources/StarterTracks.json
+TabNotebook/Resources/StarterTracks/
 Tests/Fixtures/g-blues.json
 Screenshots/duo-outer-page1.png
 Screenshots/iphone18pro-page1.png

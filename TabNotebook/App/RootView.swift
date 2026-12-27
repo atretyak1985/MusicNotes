@@ -82,12 +82,14 @@ struct ContentsView: View {
                     Label("Додати", systemImage: "plus")
                 }
             }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Налаштування", systemImage: "gearshape") { showingSettings = true }
+            }
             ToolbarItemGroup(placement: .secondaryAction) {
                 Button("Весь блокнот у PDF", systemImage: "square.and.arrow.up") {
                     share = store.exportBook().map(ShareItem.init)
                 }
                 .disabled(store.book.pages.isEmpty)
-                Button("Налаштування", systemImage: "gearshape") { showingSettings = true }
             }
         }
         .fullScreenCover(isPresented: $scanning) {
