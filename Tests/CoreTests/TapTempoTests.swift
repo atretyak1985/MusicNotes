@@ -25,22 +25,9 @@ final class TapTempoTests: XCTestCase {
         XCTAssertTrue((79...81).contains(bpm), "bpm = \(bpm)")
     }
 
-    func testSC24_tapsEvery500msFrom2sGive120bpmAndOffset2s() throws {
-        let taps: [TimeInterval] = (0..<8).map { 2.0 + Double($0) * 0.5 }
-        let result = try XCTUnwrap(TapAlignment.align(taps: taps))
-        XCTAssertTrue((119.5...120.5).contains(result.bpm), "bpm = \(result.bpm)")
-        XCTAssertTrue((1.98...2.02).contains(result.offsetSeconds), "offset = \(result.offsetSeconds)")
-    }
-
-    func testSC24_jitteredFirstTapIsPulledToGrid() throws {
-        // Перший тап запізнився на 15 мс; сітка решти тапів тягне початок такту 1 назад до ~2.0 с.
-        let taps: [TimeInterval] = [2.015, 2.5, 3.0, 3.5, 4.0, 4.5]
-        let result = try XCTUnwrap(TapAlignment.align(taps: taps))
-        XCTAssertEqual(result.bpm, 120, accuracy: 0.5)
-        XCTAssertTrue((1.98...2.02).contains(result.offsetSeconds), "offset = \(result.offsetSeconds)")
-    }
-
-    func testSC24_alignNeedsFourTaps() {
-        XCTAssertNil(TapAlignment.align(taps: [2, 2.5, 3]))
+    func testSC24_tapsFromTheMiddleOfTheTrackGiveItsTempo() throws {
+        // Тапи в записі починаються будь-де: для темпу важать лише інтервали.
+        let bpm = try XCTUnwrap(TapTempo.bpm(taps: (0..<8).map { 32.015 + Double($0) * 0.5 }))
+        XCTAssertEqual(bpm, 120, accuracy: 0.5)
     }
 }

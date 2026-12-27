@@ -16,6 +16,7 @@ private enum SheetMode: String, CaseIterable, Identifiable {
 
 struct PageView: View {
     @Environment(NotebookStore.self) private var store
+    @Environment(ScreenKeeper.self) private var keeper
     @Environment(\.colorScheme) private var colorScheme
     let page: Page
     @Binding var selection: Page.ID?
@@ -54,11 +55,19 @@ struct PageView: View {
     private var stand: Bool { halfFolded && frame.windowBottom > frame.windowRight }
     private var showingControls: Bool { stand ? !hidOnStand : openedControls }
     /// Чи вміщаються «Попередня» і «Наступна» в системну панель (на Duo вона буває збоку, і тоді важить висота); інакше вони в «…».
-    private var roomy: Bool { frame.fullWidth - frame.size.width > 40 ? frame.windowBottom >= 600 : frame.size.width >= 440 }
+    private var roomy: Bool { sideBar ? frame.windowBottom >= 600 : frame.size.width >= (Self.pad ? 560 : 440) }
+    /// Чи стоїть «Поділитися» в панелі. Якщо кнопок забагато, система ховає останні у власне меню, а з ними й бурштинову крапку.
+    private var sharesInBar: Bool { sideBar || (Self.pad ? frame.size.width >= 480 : !roomy || frame.size.width >= 500) }
+    private var sideBar: Bool { frame.fullWidth - frame.size.width > 40 }
+    /// У вікні iPad частину панелі займають кнопки вікна.
+    private static let pad = UIDevice.current.userInterfaceIdiom == .pad
 
     var body: some View {
         VStack(spacing: 0) {
             notes
+                .overlay(alignment: .bottom) {
+                    if !showingControls { IntroCountdown(playback: playback) } // у панелі час до нот стоїть біля такту
+                }
             status
             if showingControls {
                 TransportPanel(page: page, playback: playback, stand: stand,
@@ -93,7 +102,11 @@ struct PageView: View {
             playback.setTrack(page.activeBacktrack, url: page.activeBacktrack.map(store.audioURL))
         }
         .onAppear { PlayerDefaults.apply(to: playback) }
-        .onDisappear { playback.stop() }
+        .onChange(of: playback.isActive) { keeper.setPlaying($1) }
+        .onDisappear {
+            playback.stop()
+            keeper.setPlaying(false)
+        }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
         .sheet(isPresented: $editing) { PageInfoView(page: page) }
         .fullScreenCover(isPresented: $checking) { CheckView(pageID: page.id) }
@@ -161,6 +174,7 @@ struct PageView: View {
             }
                 .buttonStyle(.borderedProminent)
                 .tint(.rust)
+                .keyboardShortcut(.space, modifiers: [])
                 .disabled(playback.unavailableReason != nil)
                 .accessibilityHint(playback.unavailableReason ?? "")
         }
@@ -184,9 +198,7 @@ struct PageView: View {
         }
         if roomy { ToolbarItemGroup(placement: .primaryAction) { neighbors } }
         ToolbarItemGroup(placement: .primaryAction) {
-            Button("Поділитися або надрукувати", systemImage: "square.and.arrow.up") {
-                share = store.export(page, original: mode == .original).map(ShareItem.init)
-            }
+            if sharesInBar { shareButton }
             Menu {
                 more
             } label: {
@@ -198,6 +210,12 @@ struct PageView: View {
                 }
             }
             .accessibilityValue(page.checkCount > 0 ? Plural.check(page.checkCount) : "")
+        }
+    }
+
+    private var shareButton: some View {
+        Button("Поділитися або надрукувати", systemImage: "square.and.arrow.up") {
+            share = store.export(page, original: mode == .original).map(ShareItem.init)
         }
     }
 
@@ -214,7 +232,9 @@ struct PageView: View {
                 }
             }
         }
+        Section { MarkButtons(page: page) }
         if !roomy { Section { neighbors } }
+        if !sharesInBar { shareButton }
         Button("Назва, теги, нотатка", systemImage: "pencil") { editing = true }
         if page.sheet != nil, page.hasOriginal {
             if page.checkCount == 0 { Button("Виправити ноти", systemImage: "checklist") { checking = true } }

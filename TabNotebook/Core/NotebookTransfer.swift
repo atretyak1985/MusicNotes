@@ -115,10 +115,17 @@ public enum NotebookTransfer {
 
 extension Notebook {
     /// Додає сторінки іншого блокнота в кінець. Сторінка з тим самим `id` або така сама за вмістом
-    /// (наприклад, стартовий аркуш з другого телефону) не дублюється: лишається тутешня.
+    /// (наприклад, стартовий аркуш з другого телефону) не дублюється: лишається тутешня й отримує позначки тієї.
     /// - Returns: додані сторінки й скани, чиї файли треба скопіювати до запису індексу.
     public mutating func merge(_ other: Notebook) -> (pages: [Page], scans: [Scan]) {
-        let added = other.pages.filter { page in !pages.contains { $0.id == page.id || $0.hasSameContent(as: page) } }
+        var added: [Page] = []
+        for page in other.pages {
+            if let index = pages.firstIndex(where: { $0.id == page.id || $0.hasSameContent(as: page) }) {
+                pages[index].adoptMarks(of: page)
+            } else {
+                added.append(page)
+            }
+        }
         let needed = Set(added.flatMap(\.sources).map(\.scanID)), known = Set(scans.map(\.id))
         let newScans = other.scans.filter { needed.contains($0.id) && !known.contains($0.id) }
         pages += added
@@ -129,18 +136,22 @@ extension Notebook {
 
 private extension Page {
     func hasSameContent(as other: Page) -> Bool {
-        var other = other.withoutTrackIDs
+        var other = other.withoutTrackIDs.withoutMarks
         other.id = id
         other.createdAt = createdAt
-        return withoutTrackIDs == other
+        return withoutTrackIDs.withoutMarks == other
     }
 
     /// `id` треків випадкові, тож той самий стартовий трек на двох телефонах має різні.
+    /// «Грати вступ» — звичка, а не вміст: через неї сторінка не дублюється.
     var withoutTrackIDs: Page {
         var page = self
         let blank = UUID(uuid: UUID_NULL)
         page.activeBacktrackID = activeBacktrack.map { _ in blank }
-        for index in page.backtracks.indices { page.backtracks[index].id = blank }
+        for index in page.backtracks.indices {
+            page.backtracks[index].id = blank
+            page.backtracks[index].playsIntro = true
+        }
         return page
     }
 }

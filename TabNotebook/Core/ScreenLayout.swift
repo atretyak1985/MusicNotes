@@ -41,7 +41,7 @@ public struct ScreenLayout: Equatable, Sendable {
     public private(set) var digit: CGFloat = 0
 
     /// Ширина, від якої в рядку чотири такти, а не два.
-    public static let wide: CGFloat = 700
+    public static let wide: CGFloat = 640
     /// Місце ліворуч під розмір і ручку циклу та праворуч під другу ручку.
     static let left: CGFloat = 36, right: CGFloat = 24, edge: CGFloat = 12
     /// Проміжок між рядками: у ньому стоїть підпис циклу.

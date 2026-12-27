@@ -28,25 +28,3 @@ public enum TapTempo {
         return s.count.isMultiple(of: 2) ? (s[mid - 1] + s[mid]) / 2 : s[mid]
     }
 }
-
-/// Вирівнювання бектрека тапами (D-11): перший тап позначає такт 1.
-public enum TapAlignment {
-    /// `bpm` — темп треку; `offsetSeconds` — перший тап, скоригований на медіанну сітку
-    /// (середнє відхилення тапів від сітки з кроком медіанного інтервалу).
-    public static func align(taps: [TimeInterval]) -> (bpm: Double, offsetSeconds: Double)? {
-        guard let p = TapTempo.period(taps: taps) else { return nil }
-        let sorted = taps.sorted()
-        let t0 = sorted[0]
-        var sum = 0.0
-        var count = 0
-        for t in sorted {
-            let beat = ((t - t0) / p).rounded()
-            let residual = t - beat * p - t0
-            // Тапи, що не лягають на сітку (понад 25 % періоду), не впливають на початок.
-            guard abs(residual) <= p * TapTempo.outlierTolerance else { continue }
-            sum += residual
-            count += 1
-        }
-        return (60 / p, t0 + sum / Double(max(count, 1)))
-    }
-}

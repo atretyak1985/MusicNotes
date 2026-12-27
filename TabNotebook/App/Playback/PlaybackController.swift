@@ -12,6 +12,8 @@ import Observation
 ///
 /// Активний бектрек (D-3, D-9) грає з тим самим стартом, що й ноти: `TrackPlan` рахується з `Backtrack.trackTime`
 /// поточної долі, а в циклі — з `Backtrack.segment` кола від першого входження першого такту виділення.
+///
+/// З самого початку п'єси трек грає разом зі вступом (`TrackIntro`): позиція тоді від'ємна, а курсор чекає на такті 1.
 @MainActor
 @Observable
 final class PlaybackController {
@@ -26,8 +28,12 @@ final class PlaybackController {
     }
 
     private(set) var state: State = .idle
-    /// Доля, що звучить зараз (у чвертях від початку `cursorTimeline`).
-    private(set) var beat: Double = 0
+    /// Де зараз гра, у чвертях від початку `cursorTimeline`; у вступі бектрека — від'ємна.
+    private var position: Double = 0
+    /// Доля, що звучить зараз. Увесь вступ — 0: курсор чекає на такті 1.
+    var beat: Double { Playback.shownBeat(position) }
+    /// Скільки секунд лишилося до першої ноти, поки грає (або стоїть на паузі) вступ; інакше `nil`.
+    var timeToNotes: TimeInterval? { Playback.timeToNotes(position, tempo: tempo, speed: speed) }
     /// Виділені такти (лінійні індекси п'єси, цілі такти), що грають по колу; `nil` — звичайний прохід.
     /// Нове виділення ставить позицію на його початок; зняття переносить позицію в повний прохід на той самий такт.
     /// Під час гри розклад перебудовується одразу.
@@ -69,8 +75,10 @@ final class PlaybackController {
     private(set) var originalTempo = Playback.defaultTempo
     /// Темп записаний в аркуші (а не `Playback.defaultTempo`).
     private(set) var tempoSpecified = false
-    /// Грає лише трек від 0 с (`auditionTrack`, вирівнювання тапами).
+    /// Грає лише трек (`auditionTrack`, екран «Де починаються ноти»).
     private(set) var auditioning = false
+    /// Секунда треку, з якої продовжиться прослуховування; під час гри йде за звуком.
+    private(set) var auditionTime: TimeInterval = 0
     /// Трек, що грає з нотами; `nil` — «Без треку».
     private(set) var track: Backtrack?
     @ObservationIgnored private var trackURL: URL?
@@ -113,7 +121,7 @@ final class PlaybackController {
         stop()
         selection = nil
         // Зняття виділення переносить позицію за старими Timeline; нова п'єса завжди починається з початку.
-        beat = 0
+        position = 0
         startBeat = 0
         piece = next
         unavailableReason = Playback.unavailableReason(sheet: sheet)
@@ -140,7 +148,7 @@ final class PlaybackController {
         let wasActive = isActive
         if wasActive { halt() }
         tempo = next
-        if wasActive { start(from: beat, countIn: false) }
+        if wasActive { start(from: position, countIn: false) }
     }
 
     private static func differsOnlyInTempo(_ a: Piece, _ b: Piece) -> Bool {
@@ -160,10 +168,12 @@ final class PlaybackController {
         if wasActive { halt() }
         track = next
         trackURL = next == nil ? nil : url
-        if wasActive { start(from: beat, countIn: false) }
+        // Новий трек може мати коротший вступ або не мати його зовсім.
+        position = Playback.clampedPosition(position, track: next, looping: loopTimeline != nil)
+        if wasActive { start(from: position, countIn: false) }
     }
 
-    /// Грає лише трек від 0 с без зміни швидкості й без нот: під нього користувач тапає такт 1 (D-11).
+    /// Грає лише трек із секунди `auditionTime` без зміни швидкості й без нот: так користувач шукає, де починаються ноти.
     func auditionTrack() {
         guard let url = trackURL else { return }
         if isActive { pause() }
@@ -171,18 +181,39 @@ final class PlaybackController {
         let engine = engine ?? makeEngine()
         engine.trackVolume = volumes.track
         do {
-            try engine.start(nil, track: TrackPlan(url: url, startTime: 0, rate: 1, leadIn: 0))
+            try engine.start(nil, track: TrackPlan(url: url, startTime: auditionTime, rate: 1, leadIn: 0))
         } catch {
             failure = "Не вдалося увімкнути трек: \(error.localizedDescription)"
             return
         }
         failure = nil
         auditioning = true
+        startTimer()
     }
 
+    /// Зупиняє прослуховування; наступне почнеться з того самого місця.
     func stopAudition() {
         guard auditioning else { return }
+        followAudition()
         halt()
+    }
+
+    /// Перемотує прослуховування: під час гри трек одразу звучить з нового місця.
+    func seekAudition(to time: TimeInterval) {
+        let wasAuditioning = auditioning
+        if wasAuditioning { halt() }
+        auditionTime = max(0, time)
+        if wasAuditioning { auditionTrack() }
+    }
+
+    /// Оновлює `auditionTime` за звуком; у кінці запису зупиняється й повертається на його початок.
+    private func followAudition() {
+        guard let time = trackTime else { return }
+        auditionTime = max(auditionTime, time)
+        if let length = engine?.trackLength, time >= length {
+            halt()
+            auditionTime = 0
+        }
     }
 
     /// Секунда треку, яку чути зараз, під час `auditionTrack`.
@@ -192,11 +223,21 @@ final class PlaybackController {
         isActive ? pause() : play()
     }
 
-    /// `idle → countingIn` (з відліком) або `playing`; `paused → playing` з тієї самої долі.
+    /// `idle → countingIn` (з відліком) або `playing`; `paused → playing` з тієї самої долі, також і посеред вступу.
+    /// З початку п'єси грає вступ треку, якщо він є; відлік тоді зайвий.
     func play() {
         guard unavailableReason == nil, !isActive, let timeline = cursorTimeline else { return }
-        if beat >= timeline.totalBeats { beat = 0 }
-        start(from: beat, countIn: state == .idle && countIn)
+        if position >= timeline.totalBeats { position = 0 }
+        let target = Playback.startPosition(position, track: trackURL == nil ? nil : track, looping: loopTimeline != nil)
+        start(from: target, countIn: state == .idle && countIn && target >= 0)
+    }
+
+    /// Грає з початку п'єси, але за `lead` секунд до такту 1: щоб почути, як вступають ноти («Перевірити»).
+    func play(lead: TimeInterval) {
+        guard unavailableReason == nil, timeline != nil else { return }
+        stop()
+        selection = nil
+        start(from: Playback.leadPosition(seconds: lead, tempo: tempo, speed: speed), countIn: false)
     }
 
     func pause() {
@@ -211,7 +252,7 @@ final class PlaybackController {
     func stop() {
         halt()
         state = .idle
-        beat = 0
+        position = 0
         startBeat = 0
     }
 
@@ -223,12 +264,13 @@ final class PlaybackController {
             halt()
             start(from: clamped, countIn: false)
         } else {
-            beat = clamped
+            position = clamped
             startBeat = clamped
         }
     }
 
     /// Тап по такту (SC-10): позиція на першу подію першого входження такту `bar` (лінійний індекс).
+    /// Такт 1 — початок п'єси, тож з нього знову звучить вступ; з решти тактів вступу немає.
     /// Такт поза виділенням знімає виділення й переходить у повний прохід.
     func seek(toBar bar: Int) {
         if let selection, !selection.contains(bar) { self.selection = nil }
@@ -246,9 +288,9 @@ final class PlaybackController {
         let heard = frames - Int64(schedule.countInFrames + latencyFrames)
         if state == .countingIn, heard >= 0 { state = .playing }
         if renderer.loop, let loopTimeline {
-            beat = CursorGeometry.loopBeat(elapsed, total: loopTimeline.totalBeats)
+            position = CursorGeometry.loopBeat(elapsed, total: loopTimeline.totalBeats)
         } else {
-            beat = elapsed
+            position = elapsed
             if heard >= Int64(schedule.lengthFrames) { stop() }
         }
     }
@@ -278,7 +320,7 @@ final class PlaybackController {
         failure = nil
         self.renderer = renderer
         self.schedule = schedule
-        self.beat = beat
+        position = beat
         startBeat = beat
         latencyFrames = engine.latencyFrames
         state = countIn ? .countingIn : .playing
@@ -330,12 +372,12 @@ final class PlaybackController {
         } else if wasLooping, let previous, let full = timeline {
             target = CursorGeometry.mapBeat(beat, from: previous, to: full)
         } else {
-            target = beat
+            target = position
         }
         if wasActive {
             start(from: target, countIn: false)
         } else {
-            beat = target
+            position = target
             startBeat = target
         }
     }
@@ -346,7 +388,7 @@ final class PlaybackController {
         tick()
         guard isActive else { return }
         halt()
-        start(from: beat, countIn: false)
+        start(from: position, countIn: false)
     }
 
     private func makeEngine() -> PlaybackEngine {
@@ -363,7 +405,10 @@ final class PlaybackController {
         timer?.invalidate()
         // 20 разів на секунду досить для тексту «такт N»; курсор `PlaybackOverlay` викликає tick() ще й з кадру екрана.
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.auditioning { self.followAudition() } else { self.tick() }
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer

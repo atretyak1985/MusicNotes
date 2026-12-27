@@ -1,7 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Треки сторінки (D-9, SC-22, SC-23): вибір активного, додавання, вирівнювання, перейменування й видалення.
+/// Треки сторінки (D-9, SC-22, SC-23): вибір активного, додавання, початок нот, перейменування й видалення.
+/// Щойно доданий трек одразу відкриває «Де починаються ноти».
 /// Видалити можна кожен трек, а не лише активний. Однакові назви розрізняє порядковий номер.
 struct TracksView: View {
     @Environment(NotebookStore.self) private var store
@@ -9,7 +10,8 @@ struct TracksView: View {
     let pageID: Page.ID
     let playback: PlaybackController
     @State private var importing = false
-    @State private var aligning: Backtrack?
+    /// Трек, для якого відкрито «Де починаються ноти».
+    @State private var starting: Backtrack?
     @State private var renaming: Backtrack?
     @State private var deleting: Backtrack?
     /// Файл, який уже є на сторінці: чекає на «Додати ще раз».
@@ -32,8 +34,12 @@ struct TracksView: View {
                         choice("Ноти", detail: "Без запису, грають лише ноти з аркуша", on: page.activeBacktrackID == nil) {
                             store.setActiveBacktrack(page.id, track: nil)
                         }
-                        ForEach(Array(page.backtracks.enumerated()), id: \.element.id) { index, track in
+                    }
+                    ForEach(Array(page.backtracks.enumerated()), id: \.element.id) { index, track in
+                        Section {
                             row(track, number: index + 1, page: page)
+                            startRow(track)
+                            if track.hasIntro { introRow(track) }
                         }
                     }
                     Section { Button("Додати трек…", systemImage: "plus") { importing = true } }
@@ -48,8 +54,8 @@ struct TracksView: View {
                 if let path = UserDefaults.standard.string(forKey: "importTrack") { add(.success(URL(filePath: path))) }
             }
             #endif
-            .sheet(item: $aligning) { track in
-                if let page = store.page(pageID) { BacktrackAlignView(page: page, track: track) }
+            .sheet(item: $starting) { track in
+                if let page = store.page(pageID) { TrackStartView(page: page, track: track) }
             }
             .alert("Перейменувати трек", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Назва", text: $newName)
@@ -69,7 +75,7 @@ struct TracksView: View {
             .alert("Такий трек уже є на цій сторінці", isPresented: Binding(get: { duplicate != nil }, set: { if !$0 { duplicate = nil } }),
                    presenting: duplicate) { found in
                 Button("Скасувати", role: .cancel) {}
-                Button("Додати ще раз") { store.importBacktrack(pageID, url: found.url, again: true) }
+                Button("Додати ще раз") { add(found.url, again: true) }
             } message: { found in
                 Text("Той самий запис: «\(label(found.same))»\(number(of: found.same).map { ", № \($0) у списку" } ?? "").")
             }
@@ -79,9 +85,22 @@ struct TracksView: View {
 
     private func add(_ result: Result<URL, any Error>) {
         switch result {
-        case let .success(url): duplicate = store.importBacktrack(pageID, url: url).map { Duplicate(url: url, same: $0) }
+        case let .success(url): add(url)
         case let .failure(error): store.alert = "Не вдалося відкрити файл: \(error.localizedDescription)"
         }
+    }
+
+    private func add(_ url: URL, again: Bool = false) {
+        switch store.importBacktrack(pageID, url: url, again: again) {
+        case let .added(track): chooseStart(track)
+        case let .duplicate(same): duplicate = Duplicate(url: url, same: same)
+        case .failed: break
+        }
+    }
+
+    private func chooseStart(_ track: Backtrack) {
+        playback.pause()
+        starting = track
     }
 
     private func label(_ track: Backtrack) -> String { store.page(pageID)?.label(of: track) ?? track.name }
@@ -96,10 +115,6 @@ struct TracksView: View {
                 store.setActiveBacktrack(page.id, track: track.id)
             }
             Menu {
-                Button("Вирівняти…", systemImage: "metronome") {
-                    playback.pause()
-                    aligning = track
-                }
                 Button("Перейменувати", systemImage: "pencil") {
                     newName = label(track)
                     renaming = track
@@ -118,6 +133,36 @@ struct TracksView: View {
             // Без ролі destructive: рядок зникає лише після підтвердження.
             Button("Видалити", systemImage: "trash") { deleting = track }.tint(.red)
         }
+    }
+
+    private func startRow(_ track: Backtrack) -> some View {
+        Button { chooseStart(track) } label: {
+            HStack(spacing: 8) {
+                Text("Де починаються ноти").foregroundStyle(Color.ink)
+                Spacer(minLength: 8)
+                Text(track.startLabel).monospacedDigit()
+                    .foregroundStyle(track.startIsSet ? Color.muted : .rust)
+                    .fontWeight(track.startIsSet ? .regular : .semibold)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Де починаються ноти в треку \(label(track))")
+        .accessibilityValue(track.startLabel)
+    }
+
+    private func introRow(_ track: Backtrack) -> some View {
+        Toggle(isOn: Binding(get: { track.playsIntro }, set: { store.setPlaysIntro(pageID, track: track.id, $0) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Грати вступ").foregroundStyle(Color.ink)
+                Text(track.playsIntro ? "Запис грає з 0:00, ноти чекають" : "Запис і ноти одразу з такту 1")
+                    .font(.subheadline).foregroundStyle(Color.muted)
+            }
+        }
+        .tint(.rust)
     }
 
     private func choice(_ title: String, detail: String, on: Bool, action: @escaping () -> Void) -> some View {

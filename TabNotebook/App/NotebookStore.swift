@@ -285,20 +285,23 @@ final class NotebookStore {
 
     // MARK: Бектреки (D-9, D-11)
 
+    enum TrackImport {
+        case added(Backtrack), duplicate(Backtrack), failed
+    }
+
     /// Файл треку для програвача.
     func audioURL(_ track: Backtrack) -> URL { files.audioURL(track) }
 
     /// Копіює вибраний у «Файлах» трек у `audio/<id>.<ext>` і додає його до сторінки: назва — ім'я файлу
-    /// без розширення, темп — темп композиції, такт 1 на 0 с. Перший трек стає активним.
+    /// без розширення, темп — темп композиції, початок нот не задано. Перший трек стає активним.
     /// Якщо індекс не записався, копія видаляється, щоб не лишити файл без власника.
-    /// - Returns: трек сторінки з тим самим вмістом. Тоді нічого не додано, поки не викликати з `again`.
-    @discardableResult
-    func importBacktrack(_ id: Page.ID, url: URL, again: Bool = false) -> Backtrack? {
-        guard loadError == nil, let index = book.pages.firstIndex(where: { $0.id == id }) else { return nil }
+    /// Файл, який на сторінці вже є, не додається, поки не викликати з `again`.
+    func importBacktrack(_ id: Page.ID, url: URL, again: Bool = false) -> TrackImport {
+        guard loadError == nil, let index = book.pages.firstIndex(where: { $0.id == id }) else { return .failed }
         let ext = url.pathExtension.lowercased()
         guard Backtrack.fileExtensions.contains(ext) else {
             alert = "Цей формат не підтримується. Підходять файли mp3, m4a, wav і aac."
-            return nil
+            return .failed
         }
         let bpm = book.pages[index].piece.map(Playback.effectiveTempo(piece:)) ?? Playback.defaultTempo
         let name = url.deletingPathExtension().lastPathComponent
@@ -306,12 +309,12 @@ final class NotebookStore {
         // Файл з «Файлів» доступний лише між start/stop, інакше копіювання падає з помилкою доступу.
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        if !again, let same = files.duplicate(of: url, in: book.pages[index]) { return same }
+        if !again, let same = files.duplicate(of: url, in: book.pages[index]) { return .duplicate(same) }
         do {
             try files.copyAudio(from: url, for: track)
         } catch {
             alert = "Не вдалося додати трек: \(error.localizedDescription)"
-            return nil
+            return .failed
         }
         let previous = book
         book.pages[index].addBacktrack(track)
@@ -321,8 +324,9 @@ final class NotebookStore {
             book = previous
             try? files.removeAudio(track, unusedIn: book)
             alert = "Не вдалося зберегти трек: \(error.localizedDescription)"
+            return .failed
         }
-        return nil
+        return .added(track)
     }
 
     /// Прибирає трек зі сторінки, а після запису індексу — його файл. Активний трек скидає вибір на «Без треку».
@@ -349,9 +353,24 @@ final class NotebookStore {
         update(id) { $0.renameBacktrack(track, to: name) }
     }
 
-    /// Зберігає вирівнювання з `BacktrackAlignView`.
-    func alignBacktrack(_ id: Page.ID, track: Backtrack.ID, bpm: Double, offset: Double) {
-        update(id) { $0.align(track, bpm: bpm, offset: offset) }
+    /// Зберігає вирівнювання з `TrackStartView`.
+    func alignBacktrack(_ id: Page.ID, to track: Backtrack) {
+        update(id) { $0.align(track.id, bpm: track.bpm, offset: track.offsetSeconds, startIsSet: track.startIsSet) }
+    }
+
+    func setPlaysIntro(_ id: Page.ID, track: Backtrack.ID, _ value: Bool) {
+        update(id) { $0.setPlaysIntro(track, value) }
+    }
+
+    func toggle(_ mark: PageMark, _ id: Page.ID) {
+        update(id) { $0.set(mark, !$0.has(mark)) }
+    }
+
+    /// Для порядку в «На навчанні» й «Обрані». Невдалий запис тут не варто показувати: ноти не змінилися.
+    func opened(_ id: Page.ID?) {
+        guard let id = page(id)?.id, let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
+        book.pages[index].openedAt = Date()
+        try? save()
     }
 
     func move(from source: IndexSet, to destination: Int) {
