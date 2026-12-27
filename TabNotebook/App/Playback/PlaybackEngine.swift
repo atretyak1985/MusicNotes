@@ -145,12 +145,12 @@ final class PlaybackEngine {
         player.volume = trackVolume
         let rate = file.processingFormat.sampleRate
         let lag = timePitch.latency * track.rate
-        let from = Int64(((track.startTime + lag) * rate).rounded())
+        let from = TrackSegment.frame(seconds: track.startTime + lag, sampleRate: rate)
         trackOrigin = Double(from) / rate - lag
         let gen = generation
         if let loopStart = track.loopStart, let loopDuration = track.loopDuration, loopDuration > 0 {
-            let lapStart = Int64(((loopStart + lag) * rate).rounded())
-            let lapFrames = max(1, Int64((loopDuration * rate).rounded()))
+            let lapStart = TrackSegment.frame(seconds: loopStart + lag, sampleRate: rate)
+            let lapFrames = max(1, TrackSegment.frame(seconds: loopDuration, sampleRate: rate))
             let lapEnd = lapStart + lapFrames
             // Перше коло з поточної долі циклу, далі повні кола; два кола завжди заплановано наперед (SC-26).
             let first = min(max(from, lapStart), lapEnd - 1)
@@ -171,8 +171,8 @@ final class PlaybackEngine {
                   let loopStart = plan.loopStart, let loopDuration = plan.loopDuration else { return }
             let rate = file.processingFormat.sampleRate
             let lag = self.timePitch.latency * plan.rate
-            let lapStart = Int64(((loopStart + lag) * rate).rounded())
-            let lapFrames = max(1, Int64((loopDuration * rate).rounded()))
+            let lapStart = TrackSegment.frame(seconds: loopStart + lag, sampleRate: rate)
+            let lapFrames = max(1, TrackSegment.frame(seconds: loopDuration, sampleRate: rate))
             self.scheduleRange(lapStart..<(lapStart + lapFrames), file: file) { [weak self] in self?.lapPlayed(gen) }
         }
     }
@@ -180,23 +180,21 @@ final class PlaybackEngine {
     /// Планує кадри треку `range`: частину до 0 і після кінця файлу — тишею, щоб кола лишались однакової довжини.
     /// `completion` — коли зіграно останній шматок.
     private func scheduleRange(_ range: Range<Int64>, file: AVAudioFile, completion: (@Sendable () -> Void)?) {
-        guard !range.isEmpty else { completion?(); return }
-        var pieces: [(Range<Int64>, Bool)] = [] // (кадри, тиша)
-        if range.lowerBound < 0 { pieces.append((range.lowerBound..<min(0, range.upperBound), true)) }
-        let inFile = max(0, range.lowerBound)..<min(file.length, range.upperBound)
-        if !inFile.isEmpty { pieces.append((inFile, false)) }
-        let after = max(file.length, range.lowerBound)..<range.upperBound
-        if !after.isEmpty, range.upperBound > file.length { pieces.append((after, true)) }
-        for (index, piece) in pieces.enumerated() {
-            let last = index == pieces.count - 1
+        let format = file.processingFormat
+        // Буфери готуємо наперед: якщо тиші не вийшло, completion має лишитися на останньому справжньому шматку.
+        let pieces = TrackSegment.split(range, fileLength: file.length).compactMap { piece -> (TrackSegment, AVAudioPCMBuffer?)? in
+            guard piece.isSilence else { return (piece, nil) }
+            return silence(frames: piece.frames.count, format: format).map { (piece, $0) }
+        }
+        for (index, (piece, buffer)) in pieces.enumerated() {
             var handler: (@Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void)?
-            if last, let completion { handler = { _ in completion() } }
-            if piece.1 {
-                guard let buffer = silence(frames: piece.0.count, format: file.processingFormat) else { continue }
+            if index == pieces.count - 1, let completion { handler = { _ in completion() } }
+            if let buffer {
                 player.scheduleBuffer(buffer, at: nil, options: [], completionCallbackType: .dataPlayedBack,
                                       completionHandler: handler)
             } else {
-                player.scheduleSegment(file, startingFrame: piece.0.lowerBound, frameCount: AVAudioFrameCount(piece.0.count),
+                player.scheduleSegment(file, startingFrame: piece.frames.lowerBound,
+                                       frameCount: AVAudioFrameCount(clamping: piece.frames.count),
                                        at: nil, completionCallbackType: .dataPlayedBack, completionHandler: handler)
             }
         }
