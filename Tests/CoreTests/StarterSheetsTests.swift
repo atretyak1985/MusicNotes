@@ -31,6 +31,32 @@ final class StarterSheetsTests: XCTestCase {
         XCTAssertEqual(book, once)
     }
 
+    func testDeletedStarterPageDoesNotReturn() throws {
+        var book = Notebook(pages: [piece("Одна", tempo: 60), piece("А", tempo: 70)].map { Page(title: $0.title, hasClean: true, piece: $0) }, seeded: true)
+        let tracks = [StarterTrack(title: "Одна", file: "a.mp3", bpm: 60, offsetSeconds: 0)]
+        _ = book.applyStarterTracks(tracks)
+        let kept = book.pages[1]
+        book.removePage(book.pages[0].id)
+
+        var reopened = try JSONDecoder().decode(Notebook.self, from: book.encoded())
+        XCTAssertTrue(reopened.seeded)
+        XCTAssertEqual(reopened.applyStarterNotes(sheets), [])
+        XCTAssertTrue(reopened.applyStarterTracks(tracks).isEmpty)
+        XCTAssertEqual(reopened.pages, [kept])
+        reopened.removePage(kept.id)
+        XCTAssertTrue(try JSONDecoder().decode(Notebook.self, from: reopened.encoded()).seeded, "порожній блокнот не наповнюється знову")
+    }
+
+    func testRemovingPageKeepsPhotoSharedWithAnotherPage() {
+        let shared = Scan(importID: UUID(), importIndex: 0), own = Scan(importID: UUID(), importIndex: 1)
+        let first = Page(title: "Перша", sources: [ScanRef(scanID: shared.id), ScanRef(scanID: own.id)])
+        let second = Page(title: "Друга", sources: [ScanRef(scanID: shared.id)])
+        var book = Notebook(pages: [first, second], scans: [shared, own], seeded: true)
+        book.removePage(first.id)
+        XCTAssertEqual(book.pages, [second])
+        XCTAssertEqual(book.scans, [shared])
+    }
+
     func testUserPagesStayAsTheyAre() {
         let pages = [
             Page(title: "А, Б", titleEdited: true, hasClean: true),

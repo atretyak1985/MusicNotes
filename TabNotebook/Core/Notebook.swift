@@ -230,6 +230,12 @@ public struct Notebook: Codable, Equatable, Sendable {
 
     public func scan(_ id: Scan.ID) -> Scan? { scans.first { $0.id == id } }
 
+    /// Прибирає сторінку й фото, на які більше ніхто не посилається. Стартова сторінка потім не повертається: `seeded` лишається.
+    public mutating func removePage(_ id: Page.ID) {
+        pages.removeAll { $0.id == id }
+        dropUnreferencedScans()
+    }
+
     /// Прибирає з реєстру скани, на які не посилається жодна сторінка. Файли видаляє `NotebookFiles`.
     @discardableResult
     public mutating func dropUnreferencedScans() -> [Scan] {

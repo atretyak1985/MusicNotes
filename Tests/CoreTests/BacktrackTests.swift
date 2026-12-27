@@ -94,16 +94,16 @@ final class BacktrackTests: XCTestCase {
 
         // Видалення треку.
         let removed = try XCTUnwrap(book.pages[0].removeBacktrack(b.id))
-        try files.removeAudio(removed)
+        try files.removeAudio(removed, unusedIn: book)
         XCTAssertEqual(try audioCount(files), 1)
         XCTAssertTrue(try files.unreferencedAudio(in: book).isEmpty)
 
         // Видалення сторінки.
         let deleted = book.pages.removeFirst()
-        try files.removeAudio(for: deleted)
+        try files.removeUnreferencedAudio(in: book)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.audioFolderURL.path).count, 0)
         // Повторне видалення, коли файлів уже немає, не кидає.
-        XCTAssertNoThrow(try files.removeAudio(for: deleted))
+        XCTAssertNoThrow(try files.removeAudio(deleted.backtracks[0], unusedIn: book))
     }
 
     func testSC23_mergeSplitLeaveNoOrphanAudio() throws {
@@ -231,5 +231,60 @@ final class BacktrackTests: XCTestCase {
         XCTAssertEqual(beats?.lowerBound, 4)
         XCTAssertEqual(beats?.upperBound, 12)
         XCTAssertNil(Backtrack.loopBeats(timeline: timeline, loop: loop, firstBar: 99))
+    }
+
+    // MARK: Дублі
+
+    func testDeletingADuplicateKeepsTheOtherPlayable() throws {
+        let files = NotebookFiles(folder: try temporaryFolder())
+        var page = page()
+        let a = track("Клік"), b = track("Клік")
+        page.addBacktrack(a)
+        page.addBacktrack(b)
+        page.addLoop(name: "Соло", firstBar: 1, lastBar: 2)
+        try writeAudio(a, files: files)
+        try writeAudio(b, files: files)
+        var book = Notebook(pages: [page])
+
+        // Перший трек активний: після видалення треку немає, решта сторінки така сама.
+        let removed = try XCTUnwrap(book.pages[0].removeBacktrack(a.id))
+        try files.removeAudio(removed, unusedIn: book)
+        XCTAssertNil(book.pages[0].activeBacktrack)
+        XCTAssertEqual(book.pages[0].backtracks, [b])
+        XCTAssertEqual(book.pages[0].loops, page.loops)
+        XCTAssertEqual(book.pages[0].piece, page.piece)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: files.audioURL(a).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: files.audioURL(b).path))
+    }
+
+    func testSharedFileLivesUntilTheLastReference() throws {
+        let files = NotebookFiles(folder: try temporaryFolder())
+        let shared = track("Клік")
+        var one = page(), two = page()
+        one.addBacktrack(shared)
+        two.addBacktrack(shared)
+        try writeAudio(shared, files: files)
+        var book = Notebook(pages: [one, two])
+
+        book.pages[0].removeBacktrack(shared.id)
+        try files.removeAudio(shared, unusedIn: book)
+        XCTAssertEqual(try audioCount(files), 1)
+        book.pages[1].removeBacktrack(shared.id)
+        try files.removeAudio(shared, unusedIn: book)
+        XCTAssertEqual(try audioCount(files), 0)
+    }
+
+    func testDuplicateIsFoundByContentNotByName() throws {
+        let folder = try temporaryFolder(), files = NotebookFiles(folder: folder)
+        var page = page()
+        let a = track("Клік")
+        page.addBacktrack(a)
+        try writeAudio(a, files: files)
+        let same = folder.appendingPathComponent("Інша назва.m4a"), other = folder.appendingPathComponent("Клік.m4a")
+        try Data([0, 1, 2]).write(to: same)
+        try Data([0, 1, 3]).write(to: other)
+        XCTAssertEqual(files.duplicate(of: same, in: page)?.id, a.id)
+        XCTAssertNil(files.duplicate(of: other, in: page))
+        XCTAssertNil(files.duplicate(of: same, in: self.page()))
     }
 }

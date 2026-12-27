@@ -1,190 +1,203 @@
 import SwiftUI
 
-/// Регулятори програвача в модалці, що відкривається кнопкою біля «Грати», тож ноти вони не перекривають: гра/пауза, темп, позиція, швидкість, метроном, відлік і гучності,
-/// кнопки темпу й тап-темп (SC-15), пропозиція вказати темп (SC-16), збережені цикли (SC-20),
-/// бектреки з гучністю треку (SC-13, SC-22).
+/// Панель керування під нотами: ноти меншають, але лишаються видними. Гра, такт, темп, цикли, метроном, відлік,
+/// трек і гучності (SC-13, SC-15, SC-16, SC-20, SC-22).
+///
+/// Темп і швидкість — одне число: поруч видно, скільки це відсотків від оригіналу.
 struct TransportPanel: View {
     @Environment(NotebookStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     let page: Page
     @Bindable var playback: PlaybackController
+    /// Duo стоїть напівскладеним: панель займає всю нижню половину, кнопка гри велика.
+    var stand = false
+    /// Найбільша висота; на підставці — точна висота нижньої половини.
+    var limit: CGFloat
     /// «Вказати темп»: відкриває «Про сторінку» з полем темпу.
-    var specifyTempo: () -> Void = {}
+    var specifyTempo: () -> Void
+    var close: () -> Void
     /// Моменти тапів (с); після паузи понад `tapReset` починається новий відлік.
     @State private var taps: [TimeInterval] = []
-    @State private var savingLoop: LoopDraft?
-    /// Значення повзунка швидкості під час перетягування: розклад перебудовується лише на відпусканні.
-    @State private var speedDraft: Double?
-    @State private var draggingSpeed = false
+    @State private var showingTracks = false
+    @State private var contentHeight: CGFloat = 0
+    @State private var width: CGFloat = 0
+
+    private var wide: Bool { width >= 680 && !stand }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+        ScrollView {
+            let columns = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 32)) : AnyLayout(VStackLayout(spacing: stand ? 10 : 12))
+            columns {
+                VStack(alignment: .leading, spacing: stand ? 10 : 12) {
                     header
-                    controls
-                    PlaybackNotice(playback: playback)
+                    tempo
+                    original
                 }
-                .font(.callout)
-                .frame(maxWidth: 560, alignment: .leading)
-                .padding()
-                .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 12) {
+                    LoopChips(page: page, playback: playback)
+                    toggles
+                    sliders
+                }
             }
-            .navigationTitle("Програвач")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Згорнути", systemImage: "chevron.down") { dismiss() } }
-            }
+            .frame(maxWidth: wide ? 1040 : 560)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+        .frame(height: stand ? limit : min(limit, contentHeight))
+        .background(Color.ground, ignoresSafeAreaEdges: .all)
+        .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
+        .sheet(isPresented: $showingTracks) { TracksView(pageID: page.id, playback: playback) }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Button(playback.isActive ? "Пауза" : "Грати",
-                   systemImage: playback.isActive ? "pause.fill" : "play.fill") { playback.togglePlay() }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderedProminent)
-                .accessibilityLabel(playback.isActive ? "Пауза" : "Грати")
-            Text(tempoText)
-                .monospacedDigit()
-                .accessibilityLabel(tempoAccessibility)
-            if !playback.tempoSpecified, !tempoChanged {
-                Button("Вказати темп", action: specifyTempo)
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("Відкриває поле темпу в інформації про сторінку")
+        HStack(spacing: 14) {
+            Button { playback.togglePlay() } label: {
+                Image(systemName: playback.isActive ? "pause.fill" : "play.fill")
+                    .font(.system(size: stand ? 34 : 24))
+                    .foregroundStyle(Color.onRust)
+                    .frame(width: stand ? 80 : 56, height: stand ? 80 : 56)
+                    .background(Color.rust, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .disabled(playback.unavailableReason != nil)
+            .opacity(playback.unavailableReason == nil ? 1 : 0.4)
+            .accessibilityLabel(playback.isActive ? "Пауза" : "Грати")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(position).font(Theme.name(24)).monospacedDigit().foregroundStyle(Color.ink)
+                if let reason = playback.unavailableReason { Text(reason).font(.subheadline).foregroundStyle(Color.muted) }
             }
             Spacer(minLength: 0)
-            Text(positionText)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .accessibilityLabel(positionText)
+            Button(action: close) {
+                Image(systemName: "chevron.down").font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Color.control, in: .circle)
+                    .overlay { Circle().strokeBorder(Color.hairline) }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Згорнути керування")
         }
     }
 
-    @ViewBuilder private var controls: some View {
+    private var position: String {
+        playback.state == .countingIn ? "Відлік" : "Такт \(playback.barNumber) з \(max(1, page.barCount))"
+    }
+
+    private var tempo: some View {
         HStack(spacing: 6) {
-            ForEach([-5, -1, 1, 5], id: \.self) { step in
-                Button(step > 0 ? "+\(step)" : "−\(-step)") {
-                    playback.changeTempo(to: Playback.steppedTempo(playback.tempo, by: step))
-                }
+            step(-5)
+            step(-1)
+            Text("\(playback.tempo)")
+                .font(Theme.title(50, relativeTo: .largeTitle))
                 .monospacedDigit()
-                .disabled(!canStep(step))
-                .accessibilityLabel(step > 0 ? "Темп плюс \(step)" : "Темп мінус \(-step)")
-            }
-            Button(taps.isEmpty ? "Тап" : "Тап · \(taps.count)", systemImage: "hand.tap") { tap() }
-                .accessibilityLabel("Тап-темп")
-                .accessibilityHint("Тапай у такт щонайменше чотири рази")
-        }
-        .buttonStyle(.bordered)
-        if tempoChanged { originalTempo }
-        HStack(spacing: 8) {
-            LoopsMenu(page: page, playback: playback)
-            Button("Зберегти цикл", systemImage: "plus.circle") {
-                if let bars = playback.selection { savingLoop = LoopDraft(bars: bars) }
-            }
-            .disabled(playback.selection == nil)
-            .accessibilityHint(playback.selection == nil ? "Спершу виділи такти на аркуші" : "")
-        }
-        .buttonStyle(.bordered)
-        .sheet(item: $savingLoop) { SaveLoopSheet(pageID: page.id, draft: $0) }
-        TrackMenu(page: page, playback: playback)
-            .buttonStyle(.bordered)
-        HStack(spacing: 8) {
-            Text("Швидкість")
-            Slider(value: speedBinding, in: Playback.speedRange, step: 0.05) { editing in
-                draggingSpeed = editing
-                if !editing, let draft = speedDraft {
-                    speedDraft = nil
-                    playback.speed = draft
-                }
-            }
-            .accessibilityLabel("Швидкість")
-            .accessibilityValue("\(percent(speedDraft ?? playback.speed)) відсотків")
-            Text("\(percent(speedDraft ?? playback.speed)) %")
-                .monospacedDigit()
-                .frame(minWidth: 52, alignment: .trailing)
-        }
-        HStack(spacing: 16) {
-            Toggle("Метроном", isOn: $playback.metronome)
-                .accessibilityLabel("Метроном")
-            Toggle("Відлік", isOn: $playback.countIn)
-                .accessibilityLabel("Відлік перед стартом")
-        }
-        .toggleStyle(.button)
-        HStack(spacing: 8) {
-            Label("Ноти", systemImage: "guitars")
-                .labelStyle(.iconOnly)
-                .frame(width: 24)
-            Slider(value: $playback.volumes.notes, in: 0...1)
-                .accessibilityLabel("Гучність нот")
-            Label("Метроном", systemImage: "metronome")
-                .labelStyle(.iconOnly)
-                .frame(width: 24)
-            Slider(value: $playback.volumes.metronome, in: 0...1)
-                .accessibilityLabel("Гучність метронома")
-        }
-        if page.activeBacktrack != nil {
-            HStack(spacing: 8) {
-                Label("Трек", systemImage: "waveform")
-                    .labelStyle(.iconOnly)
-                    .frame(width: 24)
-                Slider(value: $playback.volumes.track, in: 0...1)
-                    .accessibilityLabel("Гучність треку")
-            }
-        }
-    }
-
-    /// Під час перетягування пише в чернетку; зміни без перетягування (VoiceOver) застосовує одразу.
-    private var speedBinding: Binding<Double> {
-        Binding(get: { speedDraft ?? playback.speed }, set: { value in
-            if draggingSpeed { speedDraft = value } else { playback.speed = value }
-        })
-    }
-
-    private var tempoChanged: Bool { playback.tempo != playback.originalTempo }
-
-    /// Оригінал видно, поки грає інший темп: до нього можна повернутись або замінити його поточним.
-    private var originalTempo: some View {
-        HStack(spacing: 8) {
-            Text(playback.tempoSpecified ? "Оригінал: \(playback.originalTempo)" : "Не вказано")
-                .monospacedDigit()
+                .foregroundStyle(Color.ink)
                 .lineLimit(1)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel(playback.tempoSpecified ? "Оригінальний темп \(playback.originalTempo)" : "В аркуші темп не вказано")
-            Spacer(minLength: 0)
-            Button("Повернути") { playback.changeTempo(to: playback.originalTempo) }
-                .accessibilityLabel("Повернути темп \(playback.originalTempo)")
-            Button("Зберегти") { store.setTempo(page.id, bpm: playback.tempo) }
-                .accessibilityLabel("Зберегти темп \(playback.tempo) як оригінальний")
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .accessibilityLabel("Темп \(playback.tempo) чвертей за хвилину")
+            step(1)
+            step(5)
         }
-        .buttonStyle(.bordered)
     }
 
-    private var tempoText: String {
-        playback.tempoSpecified || tempoChanged ? "♩ = \(playback.tempo)" : "♩ = \(playback.tempo) (не вказано)"
+    private func step(_ delta: Int) -> some View {
+        let next = Playback.steppedTempo(playback.tempo, by: delta)
+        return Button { playback.changeTempo(to: next) } label: {
+            Text(delta > 0 ? "+\(delta)" : "−\(-delta)").font(Theme.name(20)).monospacedDigit()
+        }
+        .buttonStyle(ChipStyle())
+        .disabled(next == playback.tempo)
+        .accessibilityLabel(delta > 0 ? "Темп плюс \(delta)" : "Темп мінус \(-delta)")
     }
 
-    private var tempoAccessibility: String {
-        playback.tempoSpecified || tempoChanged ? "Темп \(playback.tempo) чвертей за хвилину"
-            : "Темп \(playback.tempo) чвертей за хвилину, в аркуші не вказано"
+    private var changed: Bool { playback.tempo != playback.originalTempo }
+
+    /// Оригінал видно завжди: до нього можна повернутись або замінити його поточним темпом.
+    private var original: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text(originalText).monospacedDigit().foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading)
+                if changed {
+                    link("Повернути") { playback.changeTempo(to: playback.originalTempo) }
+                        .accessibilityLabel("Повернути темп \(playback.originalTempo)")
+                } else if !playback.tempoSpecified {
+                    link("Вказати", action: specifyTempo).accessibilityHint("Відкриває поле темпу в інформації про сторінку")
+                }
+                link(taps.isEmpty ? "Тап" : "Тап · \(taps.count)", action: tap)
+                    .accessibilityLabel("Тап-темп")
+                    .accessibilityHint("Тапай у такт щонайменше чотири рази")
+            }
+            if changed {
+                link("Зберегти \(playback.tempo) як оригінал") { store.setTempo(page.id, bpm: playback.tempo) }.padding(.leading, -8)
+            }
+        }
+        .font(.subheadline)
     }
 
-    private var positionText: String {
-        playback.state == .countingIn ? "Відлік" : "Такт \(playback.barNumber)"
+    private var originalText: String {
+        guard playback.tempoSpecified else { return changed ? "В аркуші темп не вказано" : "Темп не вказано, граю \(playback.originalTempo)" }
+        guard changed else { return "Оригінальний темп" }
+        return "\(Int((Double(playback.tempo) / Double(playback.originalTempo) * 100).rounded())) % від оригіналу \(playback.originalTempo)"
     }
 
-    private func percent(_ speed: Double) -> Int { Int((speed * 100).rounded()) }
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).fontWeight(.semibold).monospacedDigit().foregroundStyle(Color.rust).lineLimit(1)
+                .padding(.horizontal, 8).frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+
+    private var toggles: some View {
+        HStack(spacing: 8) {
+            toggle("Метроном", $playback.metronome)
+            toggle("Відлік", $playback.countIn).accessibilityLabel("Відлік перед стартом")
+            Button { showingTracks = true } label: {
+                Label(source, systemImage: "waveform")
+            }
+            .buttonStyle(ChipStyle(outlined: page.activeBacktrack != nil))
+            .accessibilityLabel("Що грає")
+            .accessibilityValue(source)
+        }
+    }
+
+    /// «Ноти» — лише ноти з аркуша, інакше запис, що грає разом із ними.
+    private var source: String { page.activeBacktrack.map(page.label) ?? "Ноти" }
+
+    private func toggle(_ title: String, _ isOn: Binding<Bool>) -> some View {
+        Button(title) { isOn.wrappedValue.toggle() }
+            .buttonStyle(ChipStyle(outlined: isOn.wrappedValue))
+            .fixedSize()
+            .accessibilityAddTraits(.isToggle)
+            .accessibilityValue(isOn.wrappedValue ? "увімкнено" : "вимкнено")
+    }
+
+    private var sliders: some View {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
+            slider("Ноти", $playback.volumes.notes, label: "Гучність нот")
+            slider("Метроном", $playback.volumes.metronome, label: "Гучність метронома")
+            if page.activeBacktrack != nil { slider("Трек", $playback.volumes.track, label: "Гучність треку") }
+        }
+    }
+
+    private func slider(_ title: String, _ value: Binding<Float>, label: String) -> some View {
+        GridRow {
+            Text(title).foregroundStyle(Color.ink)
+            Slider(value: value, in: 0...1).accessibilityLabel(label)
+                .accessibilityValue("\(Int((value.wrappedValue * 100).rounded())) %")
+        }
+        .frame(minHeight: 44)
+    }
 
     /// Пауза між тапами, після якої відлік починається знову.
     private static let tapReset: TimeInterval = 2
     /// Скільки останніх тапів враховувати: темп іде за грою, а не за першими тапами.
     private static let tapWindow = 8
-
-    private func canStep(_ step: Int) -> Bool {
-        Playback.steppedTempo(playback.tempo, by: step) != playback.tempo
-    }
 
     /// Тап-темп (SC-15): від четвертого тапу кожен тап тимчасово ставить округлений темп (`Playback.tapTempo`).
     private func tap() {
@@ -193,23 +206,26 @@ struct TransportPanel: View {
         taps.append(now)
         if taps.count > Self.tapWindow { taps.removeFirst(taps.count - Self.tapWindow) }
         if let bpm = Playback.tapTempo(taps: taps) { playback.changeTempo(to: bpm) }
-        let mark = now
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.tapReset))
-            if taps.last == mark { taps.removeAll() } // лічильник на кнопці гасне після паузи
+            if taps.last == now { taps.removeAll() } // лічильник на кнопці гасне після паузи
         }
     }
 }
 
-/// Чому грати нічого (SC-27) або остання помилка звуку. Порожньо, коли все гаразд, тож місця під аркушем не займає.
-struct PlaybackNotice: View {
-    let playback: PlaybackController
+/// Стежить за петлею Duo: `true`, поки телефон напівскладений. На інших пристроях і старіших системах завжди `false`.
+struct HalfFoldedReader: ViewModifier {
+    @Binding var isHalfFolded: Bool
 
-    var body: some View {
-        if let failure = playback.failure {
-            Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-        } else if let reason = playback.unavailableReason {
-            Label(reason, systemImage: "speaker.slash").foregroundStyle(.secondary)
+    func body(content: Content) -> some View {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            content.onHingeChange { _, context in isHalfFolded = context.hinge?.status == .partiallyOpen }
+        } else {
+            content
         }
+        #else
+        content
+        #endif
     }
 }

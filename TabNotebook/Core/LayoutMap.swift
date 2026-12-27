@@ -24,6 +24,8 @@ public struct EventBox: Equatable, Sendable {
     public var x: CGFloat
     public var staffTop: CGFloat
     public var staffBottom: CGFloat
+    /// Висота смуги тривалостей під нотоносцем («Екран»); на А4 — 0.
+    public var below: CGFloat = 0
 }
 
 /// Прямокутник такту на нотоносці: від лівої до правої риски, від верхньої до нижньої струни.
@@ -32,6 +34,10 @@ public struct BarBox: Equatable, Sendable {
     public var piece: Int
     public var page: Int
     public var rect: CGRect
+    /// Висота смуги тривалостей під нотоносцем («Екран»); на А4 — 0.
+    public var below: CGFloat = 0
+    /// Уся висота рядка разом з акордами й позначками під ним.
+    public var outer: CGRect?
 }
 
 /// Відповідність між п'єсою й розкладеним аркушем: для курсора, тапу по такту й виділення циклу.

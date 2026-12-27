@@ -232,12 +232,21 @@ public struct Event: Codable, Equatable, Sendable {
     public var quarters: Double { duration.quarters * (dotted ? 1.5 : 1) }
 }
 
+/// Такт, у якому тривалості не складаються в розмір.
+public struct RhythmIssue: Equatable, Sendable {
+    /// Індекс у `sheet.pieces`.
+    public var piece: Int
+    /// Наскрізний індекс такту в п'єсі, від 0.
+    public var bar: Int
+    public var message: String
+}
+
 extension Sheet {
     /// Такти, у яких сума тривалостей не збігається з розміром. Перший і останній такт п'єси
     /// та такти біля реприз можуть бути неповними, тому їх не чіпаємо.
-    public func rhythmWarnings() -> [String] {
-        var out: [String] = []
-        for piece in pieces {
+    public func rhythmIssues() -> [RhythmIssue] {
+        var out: [RhythmIssue] = []
+        for (p, piece) in pieces.enumerated() {
             let parts = piece.time.split(separator: "/").compactMap { Double($0) }
             guard parts.count == 2, parts[1] > 0 else { continue }
             let expected = parts[0] * 4 / parts[1]
@@ -250,11 +259,14 @@ extension Sheet {
                     let sum = measure.events.reduce(0) { $0 + $1.quarters }
                     if abs(sum - expected) > 0.01 {
                         let name = piece.title.isEmpty ? "" : "«\(piece.title)», "
-                        out.append("\(name)рядок \(s + 1), такт \(m + 1): тривалості не складаються в \(piece.time).")
+                        out.append(RhythmIssue(piece: p, bar: index - 1,
+                                               message: "\(name)рядок \(s + 1), такт \(m + 1): тривалості не складаються в \(piece.time)."))
                     }
                 }
             }
         }
         return out
     }
+
+    public func rhythmWarnings() -> [String] { rhythmIssues().map(\.message) }
 }

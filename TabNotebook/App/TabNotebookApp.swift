@@ -4,9 +4,11 @@ import SwiftUI
 struct TabNotebookApp: App {
     @State private var store = NotebookStore()
 
+    init() { Theme.install() }
+
     var body: some Scene {
         WindowGroup {
-            RootView().environment(store)
+            RootView().environment(store).tint(.rust)
         }
     }
 }

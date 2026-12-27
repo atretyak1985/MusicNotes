@@ -74,7 +74,8 @@ public struct ScoreLayout {
             }
             for bar in bars {
                 let rect = CGRect(x: bar.minX * s + dx, y: top, width: (bar.maxX - bar.minX) * s, height: bottom - top)
-                map.bars[bar.bar, default: []].append(BarBox(piece: bar.piece, page: page, rect: rect))
+                let outer = CGRect(x: rect.minX, y: dy, width: rect.width, height: height * s)
+                map.bars[bar.bar, default: []].append(BarBox(piece: bar.piece, page: page, rect: rect, outer: outer))
             }
         }
     }
@@ -226,7 +227,7 @@ private struct SystemLayout {
 
         // Штилі, ребра, прапорці.
         var stemTop = [CGFloat?](repeating: nil, count: placed.count)
-        for group in beamGroups(placed) {
+        for group in beamGroups(placed.map { ($0.event, $0.measure) }) {
             let y = min((group.map { placed[$0].topY }.min() ?? 0) - 28, 14)
             for i in group { stemTop[i] = y }
             if group.count > 1, let a = group.first, let b = group.last {
@@ -242,7 +243,7 @@ private struct SystemLayout {
                 }
             } else if let i = group.first {
                 let flags = placed[i].event.duration == .sixteenth ? 2 : 1
-                for f in 0..<flags { back.append(flag(CGPoint(x: placed[i].x, y: y + CGFloat(f) * 6))) }
+                for f in 0..<flags { back.append(ScoreGlyphs.flag(CGPoint(x: placed[i].x, y: y + CGFloat(f) * 6))) }
             }
         }
         for (i, item) in placed.enumerated() where item.hasStem {
@@ -255,7 +256,7 @@ private struct SystemLayout {
         // Цифри, паузи, крапки.
         for item in placed {
             if item.event.isRest {
-                front += rest(item.event.duration, at: CGPoint(x: item.x, y: staff / 2))
+                front += ScoreGlyphs.rest(item.event.duration, at: CGPoint(x: item.x, y: staff / 2))
                 if item.event.dotted { front.append(.ellipse(CGRect(x: item.x + 8, y: staff / 2 - 5, width: 2.6, height: 2.6))) }
                 continue
             }
@@ -333,7 +334,7 @@ private struct SystemLayout {
         }
         if first, piece.tempo > 0 {
             let y = top - 6
-            front.append(.path(noteHead(CGPoint(x: 30, y: y - 2)), width: nil))
+            front.append(.path(ScoreGlyphs.noteHead(CGPoint(x: 30, y: y - 2)), width: nil))
             front.append(.line(CGPoint(x: 33.2, y: y - 3), CGPoint(x: 33.2, y: y - 17), width: 1))
             front.append(.text("= \(piece.tempo)", CGPoint(x: 39, y: y), size: 11.5, bold: false, anchor: .start))
             top -= 24
@@ -360,26 +361,6 @@ private struct SystemLayout {
         if !start && !end && !final { thin(x) }
     }
 
-    /// Групи нот із прапорцями: з'єднані ребром або поодинокі.
-    private func beamGroups(_ placed: [Placed]) -> [[Int]] {
-        var groups: [[Int]] = []
-        var open: [Int] = []
-        func flush() { if !open.isEmpty { groups.append(open); open = [] } }
-        for (i, item) in placed.enumerated() {
-            let beamable = !item.event.isRest && (item.event.duration == .eighth || item.event.duration == .sixteenth)
-            if let last = open.last, placed[last].measure != item.measure || !beamable { flush() }
-            guard beamable else { continue }
-            switch item.event.beam {
-            case .none: flush(); groups.append([i])
-            case .start: flush(); open = [i]
-            case .middle: open.append(i)
-            case .end: open.append(i); flush()
-            }
-        }
-        flush()
-        return groups
-    }
-
     private func arc(_ out: inout [Mark], from a: CGFloat, to b: CGFloat, y: CGFloat, label: String) -> CGFloat {
         let y0 = y + 8
         let depth = min(9, 3 + (b - a) / 12)
@@ -393,22 +374,25 @@ private struct SystemLayout {
         out.append(.text(label, CGPoint(x: (a + b) / 2, y: base), size: 9.5, bold: true, anchor: .middle))
         return base + 2
     }
+}
 
-    private func flag(_ p: CGPoint) -> Mark {
+/// Значки, спільні для аркуша А4 і вигляду «Екран».
+enum ScoreGlyphs {
+    static func flag(_ p: CGPoint) -> Mark {
         .path([.move(p),
                .curve(CGPoint(x: p.x + 1, y: p.y + 6), CGPoint(x: p.x + 9, y: p.y + 8), CGPoint(x: p.x + 5, y: p.y + 17)),
                .curve(CGPoint(x: p.x + 7, y: p.y + 10), CGPoint(x: p.x + 2, y: p.y + 8), CGPoint(x: p.x, y: p.y + 6)),
                .close], width: nil)
     }
 
-    private func noteHead(_ c: CGPoint) -> [PathStep] {
+    static func noteHead(_ c: CGPoint) -> [PathStep] {
         [.move(CGPoint(x: c.x - 3.6, y: c.y + 1.2)),
          .curve(CGPoint(x: c.x - 3.4, y: c.y - 2.6), CGPoint(x: c.x + 3.2, y: c.y - 4), CGPoint(x: c.x + 3.6, y: c.y - 1.2)),
          .curve(CGPoint(x: c.x + 3.4, y: c.y + 2.6), CGPoint(x: c.x - 3.2, y: c.y + 4), CGPoint(x: c.x - 3.6, y: c.y + 1.2)),
          .close]
     }
 
-    private func rest(_ value: NoteValue, at c: CGPoint) -> [Mark] {
+    static func rest(_ value: NoteValue, at c: CGPoint, gap: CGFloat = ScoreLayout.gap) -> [Mark] {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x, y: c.y + y) }
         switch value {
         case .whole: // висить під другою лінією

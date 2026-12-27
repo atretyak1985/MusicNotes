@@ -35,6 +35,37 @@ public enum CursorGeometry {
         return (box.page, line(x: box.rect.minX + box.rect.width * fraction, top: box.rect.minY, bottom: box.rect.maxY))
     }
 
+    /// Стовпчик ноти, що звучить на `beat`: x її цифр, а по висоті нотоносець і смуга тривалостей.
+    /// Курсор-рамка стоїть на ноті, поки вона звучить. У порожньому такті йде разом із `cursorRect`.
+    public static func columnRect(beat: Double, timeline: Timeline, map: LayoutMap, piece: Int = 0) -> (page: Int, rect: CGRect)? {
+        guard beat >= 0, beat < timeline.totalBeats else { return nil }
+        if let index = eventIndex(atBeat: beat, in: timeline) {
+            guard let box = map.events[key(timeline.events[index], piece: piece)] else { return nil }
+            return (box.page, CGRect(x: box.x, y: box.staffTop, width: 0, height: box.staffBottom + box.below - box.staffTop))
+        }
+        guard let line = cursorRect(beat: beat, timeline: timeline, map: map, piece: piece),
+              let bar = timeline.bars.last(where: { $0.startBeat <= beat }),
+              let box = map.boxes(bar: bar.bar, piece: piece).first else { return nil }
+        return (line.page, CGRect(x: line.rect.midX, y: box.rect.minY, width: 0, height: box.rect.height + box.below))
+    }
+
+    /// Ділянка циклу: один прямокутник на рядок, нотоносець і смуга тривалостей з невеликим запасом.
+    public static func regionRects(_ range: ClosedRange<Int>, map: LayoutMap, piece: Int = 0) -> [(page: Int, rect: CGRect)] {
+        var rows: [(page: Int, top: CGFloat, rect: CGRect)] = []
+        for box in range.flatMap({ map.boxes(bar: $0, piece: piece) }) {
+            // «Екран»: від номерів тактів до ребер; на А4 — лише нотоносець.
+            let above = box.rect.height * (box.below > 0 ? 1.0 / 3 : 0.1), under = box.rect.height * 0.09
+            let rect = CGRect(x: box.rect.minX, y: box.rect.minY - above, width: box.rect.width,
+                              height: box.rect.height + box.below + above + under)
+            if let last = rows.last, last.page == box.page, abs(last.top - box.rect.minY) < 0.001 {
+                rows[rows.count - 1].rect = last.rect.union(rect)
+            } else {
+                rows.append((box.page, box.rect.minY, rect))
+            }
+        }
+        return rows.map { ($0.page, $0.rect) }
+    }
+
     // MARK: Рядок і автоскрол
 
     /// Рядок такту `bar`: об'єднання всіх `BarBox` тієї самої системи (той самий аркуш і та сама верхня струна).

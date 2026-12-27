@@ -36,4 +36,15 @@ final class StarterTracksTests: XCTestCase {
         _ = second.applyStarterTracks(tracks)
         XCTAssertTrue(first.merge(second).pages.isEmpty)
     }
+
+    func testSingleStarterTrackIsShownAsGuitar() {
+        let starter = Backtrack(name: "Без гітари", fileExtension: "mp3", bpm: 100), own = Backtrack(name: "Клік", fileExtension: "mp3", bpm: 100)
+        var page = Page(title: "Тест", backtracks: [starter])
+        XCTAssertEqual(page.label(of: starter), "Гітара")
+        XCTAssertEqual(page.backtracks[0].name, "Без гітари", "збережена назва не змінюється")
+        page.backtracks.append(own)
+        XCTAssertEqual(page.backtracks.map(page.label), ["Без гітари", "Клік"])
+        page.backtracks.removeFirst()
+        XCTAssertEqual(page.label(of: own), "Клік")
+    }
 }
