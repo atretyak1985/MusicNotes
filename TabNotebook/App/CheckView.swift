@@ -12,6 +12,8 @@ struct CheckView: View {
     /// Відповіді за текстом питання; усі разом ідуть Claude одним виправленням.
     @State private var answers: [String: String] = [:]
     @State private var photo: PDFDocument?
+    /// Питаємо згоду тут, щоб після «Не зараз» написані відповіді лишилися.
+    @State private var askingConsent = false
     @FocusState private var typing: Bool
 
     private enum Item: Equatable {
@@ -57,6 +59,13 @@ struct CheckView: View {
                 .background(Color.ground)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar(page, count: items.count) }
+                .sheet(isPresented: $askingConsent) {
+                    ConsentView { allowed in
+                        askingConsent = false
+                        store.setConsent(allowed)
+                        if allowed { send(page.id) }
+                    }
+                }
                 .task { photo = page.hasOriginal ? store.document(for: page, original: true) : nil }
             }
         }
@@ -142,11 +151,15 @@ struct CheckView: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             Button("Виправити", systemImage: "checkmark") {
-                Task { await store.recognize(page.id, correction: correction) }
-                dismiss()
+                if store.consented { send(page.id) } else { askingConsent = true }
             }
             .disabled(correction.isEmpty || !store.hasKey || !page.hasOriginal || store.working.contains(page.id))
         }
+    }
+
+    private func send(_ id: Page.ID) {
+        Task { await store.recognize(id, correction: correction) }
+        dismiss()
     }
 
     private var correction: String {

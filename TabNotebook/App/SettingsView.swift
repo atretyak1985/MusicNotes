@@ -36,6 +36,8 @@ struct SettingsView: View {
                 Section("Про блокнот") {
                     LabeledContent("Композицій", value: "\(store.book.pages.count)")
                     LabeledContent("Версія", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                    Link("Політика приватності", destination: Links.privacy)
+                    Link("Підтримка", destination: Links.support)
                 }
             }
             .navigationTitle("Налаштування")
@@ -64,6 +66,10 @@ struct SettingsView: View {
             if store.hasKey {
                 LabeledContent("Ключ", value: "збережено")
                 Button("Видалити ключ", role: .destructive) { store.setKey(nil) }
+                if store.consented {
+                    LabeledContent("Надсилання фото", value: "дозволено")
+                    Button("Відкликати згоду", role: .destructive) { store.setConsent(false) }
+                }
             } else {
                 SecureField("sk-ant-…", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Зберегти") {
@@ -76,7 +82,7 @@ struct SettingsView: View {
         } header: {
             Text("Claude API")
         } footer: {
-            Text("З ключем кожна нова сторінка одразу надсилається до Claude й повертається чистим аркушем А4. Кожна сторінка платна, оплата йде з рахунку Claude API, окремого від підписки. Anthropic зберігає такі запити до 30 днів. Ключ лежить у Keychain цього пристрою. Без ключа працює все, крім перемальовування.")
+            Text("З ключем і твоєю згодою кожна нова сторінка надсилається до Claude (Anthropic) і повертається чистим аркушем А4. Кожна сторінка платна, оплата йде з рахунку Claude API, окремого від підписки. Anthropic зберігає такі запити до 30 днів. Ключ лежить у Keychain цього пристрою. Без ключа працює все, крім перемальовування.")
         }
     }
 

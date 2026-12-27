@@ -1,0 +1,1396 @@
+[
+ {
+  "pieces": [
+   {
+    "title": "Greensleeves",
+    "tempo": 100,
+    "time": "3/4",
+    "footnote": "Англійська народна мелодія, XVI століття",
+    "systems": [
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [],
+          "duration": "half"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           },
+           {
+            "string": 5,
+            "fret": "0"
+           }
+          ],
+          "duration": "half",
+          "chord": "Am"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter",
+          "dotted": true
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           }
+          ],
+          "duration": "eighth"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           },
+           {
+            "string": 6,
+            "fret": "3"
+           }
+          ],
+          "duration": "half",
+          "chord": "G"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter",
+          "dotted": true
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "eighth"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           },
+           {
+            "string": 5,
+            "fret": "0"
+           }
+          ],
+          "duration": "half",
+          "chord": "Am"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter",
+          "dotted": true
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "1"
+           }
+          ],
+          "duration": "eighth"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "0"
+           },
+           {
+            "string": 6,
+            "fret": "0"
+           }
+          ],
+          "duration": "half",
+          "chord": "E"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "1"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "2"
+           }
+          ],
+          "duration": "half"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           },
+           {
+            "string": 5,
+            "fret": "0"
+           }
+          ],
+          "duration": "half",
+          "chord": "Am"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter",
+          "dotted": true
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           }
+          ],
+          "duration": "eighth"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           },
+           {
+            "string": 6,
+            "fret": "3"
+           }
+          ],
+          "duration": "half",
+          "chord": "G"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter",
+          "dotted": true
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "eighth"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           },
+           {
+            "string": 5,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter",
+          "dotted": true,
+          "chord": "Am"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "0"
+           }
+          ],
+          "duration": "eighth"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "1"
+           },
+           {
+            "string": 6,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter",
+          "dotted": true,
+          "chord": "E"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "4"
+           }
+          ],
+          "duration": "eighth"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "1"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           },
+           {
+            "string": 5,
+            "fret": "0"
+           }
+          ],
+          "duration": "half",
+          "dotted": true,
+          "chord": "Am"
+         }
+        ],
+        "finalBar": true
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pieces": [
+   {
+    "title": "Frère Jacques",
+    "tempo": 100,
+    "time": "4/4",
+    "footnote": "Французька народна мелодія, XVIII століття",
+    "systems": [
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "0"
+           }
+          ],
+          "duration": "half"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "0"
+           }
+          ],
+          "duration": "half"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "0"
+           }
+          ],
+          "duration": "eighth",
+          "beam": "start"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "eighth",
+          "beam": "end"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "0"
+           }
+          ],
+          "duration": "eighth",
+          "beam": "start"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "eighth",
+          "beam": "end"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "0"
+           }
+          ],
+          "duration": "eighth",
+          "beam": "start"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "2"
+           }
+          ],
+          "duration": "eighth",
+          "beam": "end"
+         },
+         {
+          "notes": [
+           {
+            "string": 3,
+            "fret": "0"
+           }
+          ],
+          "duration": "eighth",
+          "beam": "start"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "eighth",
+          "beam": "end"
+         },
+         {
+          "notes": [
+           {
+            "string": 4,
+            "fret": "2"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 6,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "half"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 6,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "half"
+         }
+        ],
+        "finalBar": true
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pieces": [
+   {
+    "title": "Ah ! vous dirai-je, maman",
+    "tempo": 90,
+    "time": "4/4",
+    "footnote": "Французька народна мелодія, XVIII століття",
+    "systems": [
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "5"
+           },
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "F"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "5"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "half",
+          "chord": "C"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           },
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "F"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           },
+           {
+            "string": 6,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "G"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "half",
+          "chord": "C"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           },
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "F"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           },
+           {
+            "string": 6,
+            "fret": "3"
+           }
+          ],
+          "duration": "half",
+          "chord": "G"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           },
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "F"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           },
+           {
+            "string": 6,
+            "fret": "3"
+           }
+          ],
+          "duration": "half",
+          "chord": "G"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "measures": [
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "5"
+           },
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "F"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "5"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "3"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "half",
+          "chord": "C"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           },
+           {
+            "string": 4,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "F"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "1"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "C"
+         },
+         {
+          "notes": [
+           {
+            "string": 1,
+            "fret": "0"
+           }
+          ],
+          "duration": "quarter"
+         }
+        ]
+       },
+       {
+        "events": [
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           },
+           {
+            "string": 6,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter",
+          "chord": "G"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "3"
+           }
+          ],
+          "duration": "quarter"
+         },
+         {
+          "notes": [
+           {
+            "string": 2,
+            "fret": "1"
+           },
+           {
+            "string": 5,
+            "fret": "3"
+           }
+          ],
+          "duration": "half",
+          "chord": "C"
+         }
+        ],
+        "finalBar": true
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]
