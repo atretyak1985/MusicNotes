@@ -17,6 +17,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(PlayerDefaults.metronome) private var metronome = false
     @AppStorage(PlayerDefaults.countIn) private var countIn = false
+    @AppStorage(AppearanceChoice.key) private var appearance = AppearanceChoice.system
     @State private var key = ""
     @State private var share: ShareItem?
     @State private var busy = false
@@ -27,6 +28,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Picker("Тема", selection: $appearance) {
+                    ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
                 claude
                 transfer
                 Section("Програвач") {

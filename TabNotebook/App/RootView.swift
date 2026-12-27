@@ -11,11 +11,13 @@ struct RootView: View {
     @State private var deleting: Page?
     @State private var keeper = ScreenKeeper()
     @Environment(\.scenePhase) private var phase
+    @AppStorage(AppearanceChoice.key) private var appearance = AppearanceChoice.system
 
     var body: some View {
         notebook
             .environment(keeper)
             .background(WindowTouches { keeper.touched() })
+            .background(WindowAppearance(style: appearance.style))
             .onChange(of: store.page(selection) != nil, initial: true) { keeper.setPageOpen($1) }
             .onChange(of: phase, initial: true) { keeper.setActive($1 == .active) }
             .onDisappear { keeper.setPageOpen(false) }
