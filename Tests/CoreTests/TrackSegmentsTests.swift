@@ -65,4 +65,16 @@ final class TrackSegmentsTests: XCTestCase {
         XCTAssertEqual(TrackSegment.frame(seconds: 1e300, sampleRate: 48_000), 4_147_200_000)
         XCTAssertEqual(TrackSegment.frame(seconds: -1e300, sampleRate: 48_000), -4_147_200_000)
     }
+
+    func testStretchLagMatchesMeasuredDelay() {
+        // Швидкість → виміряна затримка виходу, с (48 кГц, `latency` на швидкості 1 — 4096 кадрів).
+        let measured = [0.5: 0.1914, 0.75: 0.1185, 0.9: 0.0953, 1: 0.0853, 1.25: 0.0653, 1.5: 0.0491]
+        for (rate, delay) in measured {
+            XCTAssertEqual(TrackSegment.stretchLag(unity: 4_096 / 48_000, rate: rate) / rate, delay, accuracy: 0.003, "швидкість \(rate)")
+        }
+        XCTAssertEqual(TrackSegment.stretchLag(unity: 0.085, rate: 32), 0)
+        XCTAssertEqual(TrackSegment.stretchLag(unity: .nan, rate: 1), 0)
+        // Запас тиші перед вступом більший за найбільшу затримку, тож перше клацання запису не губиться.
+        XCTAssertLessThan(TrackSegment.stretchLag(unity: 4_096 / 44_100, rate: Backtrack.rateRange.lowerBound), Backtrack.introSilence)
+    }
 }

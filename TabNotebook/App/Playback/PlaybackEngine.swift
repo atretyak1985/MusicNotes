@@ -49,6 +49,8 @@ final class PlaybackEngine {
     /// Трек, що грає зараз, і секунда треку, яку чути, коли плеєр на кадрі 0 (з поправкою на затримку time pitch).
     private var plan: TrackPlan?
     private var trackOrigin: TimeInterval = 0
+    /// `TrackSegment.stretchLag` поточної швидкості, у секундах треку.
+    private var trackLag: TimeInterval = 0
     /// Росте з кожним стартом і зупинкою: callback кола від попереднього старту нічого не планує.
     private var generation = 0
     private var active = false
@@ -144,10 +146,12 @@ final class PlaybackEngine {
     /// починаючи трек на стільки ж секунд треку пізніше: тоді почуте збігається з нотами.
     private func schedule(_ track: TrackPlan, file: AVAudioFile, start: UInt64) {
         plan = track
+        timePitch.rate = 1
+        trackLag = TrackSegment.stretchLag(unity: timePitch.latency, rate: track.rate)
         timePitch.rate = Float(track.rate)
         player.volume = trackVolume
         let rate = file.processingFormat.sampleRate
-        let lag = timePitch.latency * track.rate
+        let lag = trackLag
         let from = TrackSegment.frame(seconds: track.startTime + lag, sampleRate: rate)
         trackOrigin = Double(from) / rate - lag
         let gen = generation
@@ -173,7 +177,7 @@ final class PlaybackEngine {
             guard let self, gen == self.generation, let plan = self.plan, let file = self.file,
                   let loopStart = plan.loopStart, let loopDuration = plan.loopDuration else { return }
             let rate = file.processingFormat.sampleRate
-            let lag = self.timePitch.latency * plan.rate
+            let lag = self.trackLag
             let lapStart = TrackSegment.frame(seconds: loopStart + lag, sampleRate: rate)
             let lapFrames = max(1, TrackSegment.frame(seconds: loopDuration, sampleRate: rate))
             self.scheduleRange(lapStart..<(lapStart + lapFrames), file: file) { [weak self] in self?.lapPlayed(gen) }

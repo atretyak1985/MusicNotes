@@ -30,6 +30,16 @@ public struct TrackSegment: Equatable, Sendable {
         return Int64((min(max(seconds, -day), day) * sampleRate).rounded())
     }
 
+    /// На скільки секунд запису пізніше починати трек, щоб почуте збіглося з нотами попри затримку `AVAudioUnitTimePitch`.
+    ///
+    /// Властивість `latency` правильна лише без зміни швидкості: на половинній трек спізнювався на 63 мс, на 75 % — на 19 мс,
+    /// на 150 % поспішав на 22 мс. Справжню затримку виміряно за звуком застосунку: `unity · (1,24 / rate − 0,24)` секунд виходу.
+    /// - Parameter unity: `latency` на швидкості 1.
+    public static func stretchLag(unity: TimeInterval, rate: Double) -> TimeInterval {
+        guard unity.isFinite, rate.isFinite else { return 0 }
+        return max(0, unity * (1.24 - 0.24 * rate))
+    }
+
     private static func silence(_ range: Range<Int64>, maxSilence: Int64) -> [TrackSegment] {
         stride(from: range.lowerBound, to: range.upperBound, by: Int64.Stride(max(1, maxSilence))).map {
             TrackSegment($0..<min($0 + max(1, maxSilence), range.upperBound), isSilence: true)
