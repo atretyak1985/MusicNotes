@@ -19,7 +19,7 @@ protocol SheetSurface: AnyObject {
     func reveal(_ rect: CGRect, page: Int)
 }
 
-/// Шар поверх аркуша (D-4): курсор-рамка, ділянка циклу з ручками, тап по такту, довге натискання
+/// Шар поверх аркуша (D-4): курсор-рамка, ділянка циклу з ручками, тап і подвійний тап по такту, довге натискання
 /// з перетягуванням і автоскрол.
 ///
 /// Дотики приймають лише ручки циклу; решта жестів стоїть на `host`, тож прокрутка й масштаб лишаються звичайними.
@@ -64,6 +64,12 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
     private var displayLink: CADisplayLink?
     private var tap: UITapGestureRecognizer?
     private var longPress: UILongPressGestureRecognizer?
+    /// Поточний дотик: коли почався і чи припав на такт.
+    private var touch = (time: TimeInterval(0), onBar: false)
+    /// Останній тап по такту й чи грала тоді музика: наступний може зробити його подвійним.
+    private var firstTap: (tap: BarTap, playing: Bool)?
+    /// Власні подвійні тапи PDFView (масштаб).
+    var zoomTaps: [UITapGestureRecognizer] = []
     private var observationGeneration = 0
 
     private var dragStart: (page: Int, point: CGPoint)?
@@ -164,6 +170,8 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         [tap, longPress].compactMap { $0 }.forEach { $0.view?.removeGestureRecognizer($0) }
         tap = nil
         longPress = nil
+        firstTap = nil
+        zoomTaps = []
         lastLine = nil
         surface = nil
         regionLayer.removeFromSuperlayer()
@@ -402,6 +410,26 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         revealFocus()
     }
 
+    /// Подвійний тап або дія VoiceOver: цикл на одному такті; якщо такт уже в циклі, цикл знімається.
+    /// `x` — нота, з якої тоді йде далі музика; без `x` (VoiceOver) вона лишається на своєму місці.
+    func toggleLoop(atBar bar: Int, x: CGFloat? = nil) {
+        guard let controller else { return }
+        if !isLooping(bar: bar) {
+            selectByHand(bar...bar)
+        } else if let x {
+            controller.seek(toBar: bar, x: x, map: map, leavingLoop: true)
+            focus = .cursor
+        } else {
+            controller.selection = nil
+        }
+        haptics.selectionChanged()
+        refresh()
+        // Другий дотик зупинив прокрутку, яку почав перший: докручуємо, коли палець піднято.
+        DispatchQueue.main.async { [weak self] in self?.revealFocus() }
+    }
+
+    func isLooping(bar: Int) -> Bool { controller?.selection?.contains(bar) ?? false }
+
     // MARK: Жести аркуша
 
     private func installGestures(on host: UIView) {
@@ -417,18 +445,28 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         longPress = press
     }
 
-    /// Одинарний тап чекає, поки не впізнається подвійний (масштаб PDFView).
-    func waitForDoubleTap(_ double: UITapGestureRecognizer) { tap?.require(toFail: double) }
     func owns(_ gesture: UIGestureRecognizer) -> Bool { gesture === tap || gesture === longPress }
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         guard gesture.state == .ended, let controller, let map, let at = sheetPoint(gesture) else { return }
-        if let hit = map.hit(at: at.point, page: at.page), hit.piece == piece {
+        let location = gesture.location(in: nil), first = firstTap
+        firstTap = nil
+        if let first, first.tap.isDoubled(by: location, at: touch.time, scale: scale(page: first.tap.page), map: map, piece: piece) {
+            toggleLoop(atBar: first.tap.bar, x: first.tap.point.x)
+            // Між двома тапами п'єса могла дограти до кінця.
+            if first.playing, controller.state == .idle { controller.play() }
+        } else if let hit = map.hit(at: at.point, page: at.page), hit.piece == piece {
             go(toBar: hit.bar, x: at.point.x)
+            firstTap = (BarTap(bar: hit.bar, page: at.page, point: at.point, location: location, time: touch.time), controller.isActive)
         } else {
             controller.selection = nil
         }
         refresh()
+    }
+
+    /// Скільки точок екрана в одиниці аркуша.
+    private func scale(page: Int) -> CGFloat {
+        (surface?.viewRect(CGRect(x: 0, y: 0, width: 100, height: 100), page: page)?.width ?? 0) / 100
     }
 
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
@@ -555,8 +593,21 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
 
     /// Довге натискання на ручці не починає нового циклу. Короткий тап по ручці — звичайний тап по такту.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // Дотик, що зупиняє прокрутку за інерцією, не переставляє курсор.
-        if gestureRecognizer === tap, surface?.scroll?.isDecelerating == true { return false }
+        if gestureRecognizer === tap {
+            // Дотик, що зупиняє прокрутку за інерцією, не переставляє курсор.
+            if surface?.scroll?.isDecelerating == true { return false }
+            let at = surface.flatMap { $0.sheetPoint(touch.location(in: $0.host)) }
+            let hit = at.flatMap { at in map?.hit(at: at.point, page: at.page) }
+            self.touch = (touch.timestamp, hit?.piece == piece)
+            // На такті подвійний тап відкриває цикл, тож лічильник тапів PDFView скидається з кожним дотиком. Залежність між
+            // жестами тут не годиться: поки PDFView чекає другого тапу, наш жест не отримав би нового дотику.
+            if self.touch.onBar {
+                for zoom in zoomTaps where zoom.isEnabled {
+                    zoom.isEnabled = false
+                    zoom.isEnabled = true
+                }
+            }
+        }
         return !(gestureRecognizer === longPress && touch.view is LoopHandle)
     }
 
@@ -564,6 +615,11 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         gestureRecognizer === tap
+    }
+
+    /// Поза тактами подвійний тап лишається масштабом PDFView, тож одинарний чекає на нього.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === tap && !touch.onBar && zoomTaps.contains { $0 === other }
     }
 }
 
@@ -689,7 +745,7 @@ final class PDFSurface: SheetSurface {
     private(set) weak var scroll: UIScrollView?
     private var offsetObservation: NSKeyValueObservation?
     private var scaleObserver: NSObjectProtocol?
-    /// Довгі натискання самого PDFView (вибір тексту), вимкнені, поки шар показано.
+    /// Довгі натискання й тапи самого PDFView для вибору тексту, вимкнені, поки шар показано.
     private var disabledRecognizers: [UIGestureRecognizer] = []
     /// Відступ навколо рядка, до якого прокручується аркуш.
     private let scrollPadding: CGFloat = 24
@@ -708,9 +764,7 @@ final class PDFSurface: SheetSurface {
         observeScrolling(in: pdfView)
         overlay.attach(to: self)
         disableTextSelection(in: pdfView)
-        for case let double as UITapGestureRecognizer in recognizers(in: pdfView) where double.numberOfTapsRequired == 2 {
-            overlay.waitForDoubleTap(double)
-        }
+        overlay.zoomTaps = recognizers(in: pdfView).compactMap { $0 as? UITapGestureRecognizer }.filter { $0.numberOfTapsRequired == 2 }
     }
 
     func detach() {
@@ -751,9 +805,10 @@ final class PDFSurface: SheetSurface {
         return CursorGeometry.pdfRect(rect, pageHeight: box.height).offsetBy(dx: box.minX, dy: box.minY)
     }
 
-    /// Вимикає власні довгі натискання PDFView (вибір тексту), щоб вони не перехоплювали виділення тактів.
+    /// Вимикає вибір тексту в PDFView: довгі натискання перехоплювали б виділення тактів, а тапи тексту чекають на провал
+    /// нашого тапу й тримають його зайнятим, поки не мине час подвійного, тож другий тап по такту губився б.
     private func disableTextSelection(in pdfView: PDFView) {
-        for recognizer in pdfView.documentView?.gestureRecognizers ?? [] where recognizer is UILongPressGestureRecognizer {
+        for recognizer in pdfView.documentView?.gestureRecognizers ?? [] where recognizer is UILongPressGestureRecognizer || recognizer is UITapGestureRecognizer {
             guard !overlay.owns(recognizer), recognizer.isEnabled else { continue }
             recognizer.isEnabled = false
             disabledRecognizers.append(recognizer)

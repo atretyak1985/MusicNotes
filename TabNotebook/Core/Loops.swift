@@ -45,6 +45,41 @@ extension LoopRange {
     }
 }
 
+/// Тап по такту, який може стати першим із двох: подвійний тап відкриває цикл на такті.
+/// Одинарний тап діє одразу, тож пару впізнаємо самі, без очікування другого.
+public struct BarTap: Equatable, Sendable {
+    /// Найбільше часу між початками двох дотиків, с.
+    public static let interval: TimeInterval = 0.45
+    /// Найбільша відстань між двома дотиками на екрані, pt.
+    public static let slop: CGFloat = 40
+
+    public var bar: Int
+    public var page: Int
+    /// Точка на аркуші, у координатах `LayoutMap`.
+    public var point: CGPoint
+    /// Точка на екрані.
+    public var location: CGPoint
+    public var time: TimeInterval
+
+    public init(bar: Int, page: Int, point: CGPoint, location: CGPoint, time: TimeInterval) {
+        self.bar = bar
+        self.page = page
+        self.point = point
+        self.location = location
+        self.time = time
+    }
+
+    /// Чи робить дотик у `location` цей тап подвійним: те саме місце екрана, той самий такт.
+    /// Після першого тапу аркуш міг прокрутитися до рядка, тож такт шукаємо там, де аркуш був під час першого тапу.
+    /// `scale` — скільки точок екрана в одиниці аркуша.
+    public func isDoubled(by location: CGPoint, at time: TimeInterval, scale: CGFloat, map: LayoutMap, piece: Int = 0) -> Bool {
+        let dx = location.x - self.location.x, dy = location.y - self.location.y
+        guard scale > 0, time >= self.time, time - self.time <= Self.interval, hypot(dx, dy) <= Self.slop,
+              let hit = map.hit(at: CGPoint(x: point.x + dx / scale, y: point.y + dy / scale), page: page) else { return false }
+        return hit.piece == piece && hit.bar == bar
+    }
+}
+
 /// Край циклу, який тягнуть пальцем.
 public enum LoopEdge: Sendable { case start, end }
 

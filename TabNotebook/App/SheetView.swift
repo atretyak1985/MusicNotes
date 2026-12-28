@@ -183,12 +183,27 @@ final class SheetScrollView: UIScrollView, SheetSurface {
             element.accessibilityTraits = .button
             element.accessibilityHint = "Ставить програвач на цей такт"
             element.onActivate = { [weak self] in self?.overlay.go(toBar: index) }
+            element.isLooping = { [weak self] in self?.overlay.isLooping(bar: index) ?? false }
+            element.onToggleLoop = { [weak self] in self?.overlay.toggleLoop(atBar: index) }
             return element
         }
     }
 
     private final class BarElement: UIAccessibilityElement {
         var onActivate: () -> Void = {}
+        var isLooping: () -> Bool = { false }
+        var onToggleLoop: () -> Void = {}
+
+        override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+            get {
+                [UIAccessibilityCustomAction(name: isLooping() ? "Прибрати цикл" : "Цикл на цьому такті") { [weak self] _ in
+                    self?.onToggleLoop()
+                    return true
+                }]
+            }
+            set {}
+        }
+
         override func accessibilityActivate() -> Bool {
             onActivate()
             return true
