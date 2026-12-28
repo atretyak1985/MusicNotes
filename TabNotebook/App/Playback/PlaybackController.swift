@@ -336,13 +336,33 @@ final class PlaybackController {
         return first...min(last, first + 1)
     }
 
-    /// Тап по такту (SC-10): позиція на першу подію першого входження такту `bar` (лінійний індекс).
-    /// Такт 1 — початок п'єси, тож з нього знову звучить вступ; з решти тактів вступу немає.
-    /// Такт поза виділенням знімає виділення й переходить у повний прохід.
-    func seek(toBar bar: Int) {
-        if let selection, !selection.contains(bar) { self.selection = nil }
-        guard let timeline = cursorTimeline, let target = CursorGeometry.seekBeat(forBar: bar, timeline: timeline) else { return }
-        seek(toBeat: target)
+    /// Тап по аркушу (SC-10): позиція на ноту такту `bar` (лінійний індекс), найближчу до `x`; без `x` — на початок такту.
+    /// Під час гри звучить одразу звідти, без відліку; цикл і сходинка розгону лишаються.
+    /// Перша нота п'єси — її початок, тож з неї знову звучить вступ. Такт поза виділенням знімає виділення.
+    func seek(toBar bar: Int, x: CGFloat? = nil, map: LayoutMap? = nil) {
+        if isActive { tick() }
+        let wasActive = isActive
+        let leaves = selection.map { !$0.contains(bar) } ?? false
+        guard let current = cursorTimeline, let next = leaves ? timeline : current else { return }
+        let near = leaves ? CursorGeometry.mapBeat(beat, from: current, to: next) : beat
+        guard let target = CursorGeometry.seekBeat(x: x, bar: bar, near: near, timeline: next, map: map) else { return }
+        if leaves {
+            // Звук стартує один раз, уже з нової ноти, а не ще й після зняття виділення.
+            if wasActive {
+                halt()
+                state = .paused
+            }
+            selection = nil
+        }
+        wholePass = false
+        if wasActive {
+            halt()
+            start(from: target > 0 ? target : Playback.startPosition(0, track: trackURL == nil ? nil : track, looping: loopTimeline != nil),
+                  countIn: false)
+        } else {
+            position = target
+            startBeat = target
+        }
     }
 
     /// Перераховує `beat` з відрендерених кадрів; у кінці п'єси переходить в `idle` на початок.

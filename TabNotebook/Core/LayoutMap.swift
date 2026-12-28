@@ -56,16 +56,19 @@ public struct LayoutMap: Equatable, Sendable {
         (bars[bar] ?? []).filter { $0.piece == piece }
     }
 
-    /// Такт під точкою (тап). Зона влучання — нотоносець плюс половина його висоти згори й знизу.
+    /// Такт під точкою (тап). Зона влучання — нотоносець, половина його висоти згори й знизу та смуга тривалостей.
     public func bar(at point: CGPoint, page: Int) -> Int? {
         hit(at: point, page: page)?.bar
     }
 
     /// П'єса й такт під точкою.
     public func hit(at point: CGPoint, page: Int) -> (piece: Int, bar: Int)? {
-        all(on: page).first { _, box in
-            box.rect.insetBy(dx: 0, dy: -box.rect.height / 2).contains(point)
-        }.map { ($0.box.piece, $0.bar) }
+        // Зони сусідніх рядків можуть торкатися: тоді ближчий рядок.
+        func distance(_ box: BarBox) -> CGFloat { max(box.rect.minY - point.y, 0, point.y - box.rect.maxY - box.below) }
+        return all(on: page).filter { _, box in
+            let r = box.rect, margin = r.height / 2
+            return CGRect(x: r.minX, y: r.minY - margin, width: r.width, height: r.height + margin + max(margin, box.below)).contains(point)
+        }.min { distance($0.box) < distance($1.box) }.map { ($0.box.piece, $0.bar) }
     }
 
     /// Впорядкований діапазон тактів між двома точками перетягування, зокрема через межу рядка чи сторінки.

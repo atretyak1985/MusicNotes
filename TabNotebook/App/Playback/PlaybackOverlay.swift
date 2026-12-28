@@ -314,10 +314,10 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         if !(controller?.isActive ?? false) { displayLink?.isPaused = true }
     }
 
-    /// Позиція на початок такту (тап і VoiceOver). Під час гри нічого не робить (SC-10).
-    func go(toBar bar: Int) {
-        guard let controller, !controller.isActive else { return }
-        controller.seek(toBar: bar)
+    /// Позиція на ноту біля `x` (тап) або на початок такту (VoiceOver); під час гри музика йде далі звідти.
+    func go(toBar bar: Int, x: CGFloat? = nil) {
+        guard let controller else { return }
+        controller.seek(toBar: bar, x: x, map: map)
         showsIdleCursor = true
         refresh()
     }
@@ -344,7 +344,7 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         guard gesture.state == .ended, let controller, let map, let at = sheetPoint(gesture) else { return }
         if let hit = map.hit(at: at.point, page: at.page), hit.piece == piece {
-            go(toBar: hit.bar)
+            go(toBar: hit.bar, x: at.point.x)
         } else {
             controller.selection = nil
         }
@@ -475,7 +475,9 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
 
     /// Довге натискання на ручці не починає нового циклу. Короткий тап по ручці — звичайний тап по такту.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        !(gestureRecognizer === longPress && touch.view is LoopHandle)
+        // Дотик, що зупиняє прокрутку за інерцією, не переставляє курсор.
+        if gestureRecognizer === tap, surface?.scroll?.isDecelerating == true { return false }
+        return !(gestureRecognizer === longPress && touch.view is LoopHandle)
     }
 
     /// Тап не заважає власним тапам PDFView. Довге натискання — виключне: коли воно почалося, прокрутка не стартує.

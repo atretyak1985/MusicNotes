@@ -98,6 +98,26 @@ public enum CursorGeometry {
         timeline.bars.first { $0.bar == bar }?.startBeat
     }
 
+    /// Доля ноти чи паузи такту `bar`, найближчої до `x` (тап по аркушу). Такт під репризою звучить кілька разів:
+    /// береться той прохід, у якому стоїть доля `near`, або найближчий до нього. Без `x` і в порожньому такті — початок такту.
+    public static func seekBeat(x: CGFloat?, bar: Int, near: Double, timeline: Timeline, map: LayoutMap?, piece: Int = 0) -> Double? {
+        // Новий прохід починається там, де порядок гри повертається назад.
+        let turns = zip(timeline.bars, timeline.bars.dropFirst()).filter { $1.bar <= $0.bar }.map { $1.startBeat }
+        func pass(_ beat: Double) -> Int { turns.filter { $0 <= beat }.count }
+        let current = pass(near)
+        func closest(_ beats: [Double]) -> Double? {
+            beats.min { (abs(pass($0) - current), abs($0 - near)) < (abs(pass($1) - current), abs($1 - near)) }
+        }
+        let events = timeline.events.filter { $0.bar == bar }
+        if let x, let map {
+            let boxes = events.compactMap { event in map.events[key(event, piece: piece)].map { (event: event.event, distance: abs($0.x - x)) } }
+            if let hit = boxes.min(by: { $0.distance < $1.distance }) {
+                return closest(events.filter { $0.event == hit.event }.map(\.startBeat))
+            }
+        }
+        return closest(timeline.bars.filter { $0.bar == bar }.map(\.startBeat))
+    }
+
     /// Прямокутники підсвічування виділення: кожен `BarBox` діапазону цілком, у порядку тактів.
     public static func selectionRects(_ range: ClosedRange<Int>, map: LayoutMap, piece: Int = 0) -> [(page: Int, rect: CGRect)] {
         range.flatMap { map.boxes(bar: $0, piece: piece) }.map { ($0.page, $0.rect) }

@@ -70,6 +70,65 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertNil(CursorGeometry.seekBeat(forBar: -1, timeline: timeline))
     }
 
+    /// Тап по ноті: кожна подія першого проходу знаходиться за своїм x і трохи збоку від нього.
+    func testTapFindsTheNearestNote() throws {
+        for name in ["sample", "repeats"] {
+            let piece = try sheet(name)
+            let map = ScoreLayout.layout(for: piece).map, timeline = Timeline(piece: piece.pieces[0])
+            for event in timeline.events {
+                let box = try XCTUnwrap(map.events[key(event)])
+                for x in [box.x - 1, box.x, box.x + 1] {
+                    XCTAssertEqual(CursorGeometry.seekBeat(x: x, bar: event.bar, near: event.startBeat, timeline: timeline, map: map), event.startBeat)
+                }
+            }
+        }
+    }
+
+    func testTapUnderRepeatKeepsTheClosestPass() throws {
+        let piece = try sheet("repeats")
+        let map = ScoreLayout.layout(for: piece).map, timeline = Timeline(piece: piece.pieces[0])
+        // Порядок [0, 1, 2, 0, 1, 3, 4, 5] по 4 чверті: такт 1 звучить на долях 4 і 16.
+        let events = timeline.events.filter { $0.bar == 1 }
+        let last = try XCTUnwrap(events.last), first = try XCTUnwrap(events.last { $0.startBeat < 8 })
+        let x = try XCTUnwrap(map.events[key(last)]).x
+        func tap(_ near: Double) -> Double? { CursorGeometry.seekBeat(x: x, bar: 1, near: near, timeline: timeline, map: map) }
+        XCTAssertEqual(tap(0), first.startBeat)
+        XCTAssertEqual(tap(5), first.startBeat)
+        XCTAssertEqual(tap(12.1), last.startBeat, "другий прохід щойно почався")
+        XCTAssertEqual(tap(11.9), first.startBeat)
+        XCTAssertEqual(tap(25), last.startBeat)
+        // Без x (VoiceOver) — початок такту в тому самому проході; такту немає — nil.
+        XCTAssertEqual(CursorGeometry.seekBeat(x: nil, bar: 1, near: 13, timeline: timeline, map: map), 16)
+        XCTAssertNil(CursorGeometry.seekBeat(x: x, bar: 99, near: 0, timeline: timeline, map: map))
+    }
+
+    func testTapInsideLoopUsesLoopBeats() throws {
+        let piece = try sheet("repeats")
+        let map = ScoreLayout.layout(for: piece).map
+        let loop = Timeline.loop(piece: piece.pieces[0], firstBar: 1, lastBar: 2)
+        let event = try XCTUnwrap(loop.events.last)
+        let x = try XCTUnwrap(map.events[key(event)]).x
+        XCTAssertEqual(CursorGeometry.seekBeat(x: x, bar: 2, near: 0, timeline: loop, map: map), event.startBeat)
+        XCTAssertGreaterThanOrEqual(event.startBeat, 4)
+        XCTAssertNil(CursorGeometry.seekBeat(x: x, bar: 0, near: 0, timeline: loop, map: map), "такт поза циклом")
+    }
+
+    func testTapInEmptyBarGoesToItsStart() {
+        let piece = Piece(title: "", systems: [System(measures: [Measure([Event([Note(1, "0")], .whole)]), Measure([])])])
+        let map = ScoreLayout.layout(for: Sheet(pieces: [piece])).map
+        XCTAssertEqual(CursorGeometry.seekBeat(x: 300, bar: 1, near: 0, timeline: Timeline(piece: piece), map: map), 4)
+    }
+
+    /// «Екран»: тап по ребрах під нотоносцем — це тап по такту, а між рядками перемагає ближчий.
+    func testDurationStripBelongsToItsBar() {
+        let box = { (y: CGFloat) in BarBox(piece: 0, page: 0, rect: CGRect(x: 0, y: y, width: 100, height: 40), below: 50) }
+        let map = LayoutMap(bars: [0: [box(100)], 1: [box(200)]])
+        XCTAssertEqual(map.bar(at: CGPoint(x: 50, y: 178), page: 0), 0)
+        XCTAssertEqual(map.bar(at: CGPoint(x: 50, y: 188), page: 0), 0)
+        XCTAssertEqual(map.bar(at: CGPoint(x: 50, y: 197), page: 0), 1)
+        XCTAssertNil(map.bar(at: CGPoint(x: 50, y: 60), page: 0))
+    }
+
     func testMapBeatBetweenLoopAndFullTimeline() throws {
         let piece = try sheet("repeats").pieces[0]
         let full = Timeline(piece: piece)
