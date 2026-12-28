@@ -38,6 +38,7 @@ struct SettingsView: View {
                     Toggle("Метроном", isOn: $metronome)
                     Toggle("Відлік перед стартом", isOn: $countIn)
                 }
+                PedalSettings()
                 Section("Про блокнот") {
                     LabeledContent("Композицій", value: "\(store.book.pages.count)")
                     LabeledContent("Версія", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")

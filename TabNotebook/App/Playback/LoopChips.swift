@@ -71,12 +71,7 @@ struct LoopChips: View {
         }
     }
 
-    /// Поточний такт і наступний, а коли збережений цикл уже вибрано — два такти після нього.
-    private func selectNew() {
-        let last = max(0, page.barCount - 1)
-        let first = min(last, playback.selection.map { $0.upperBound + 1 } ?? playback.barNumber - 1)
-        playback.selection = first...min(last, first + 1)
-    }
+    private func selectNew() { playback.selection = playback.loopFromCursor(barCount: page.barCount) }
 
     /// «такт 3» або «такти 2–4», з 1, як на аркуші.
     static func bars(_ range: ClosedRange<Int>) -> String {

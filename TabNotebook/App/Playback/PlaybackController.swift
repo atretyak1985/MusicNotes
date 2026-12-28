@@ -42,9 +42,12 @@ final class PlaybackController {
     var selection: ClosedRange<Int>? {
         didSet {
             guard selection != oldValue else { return }
+            if let oldValue { lastSelection = oldValue }
             selectionChanged()
         }
     }
+    /// Цикл, який грав останнім: його повертає педаль (`toggleLoop`).
+    @ObservationIgnored private var lastSelection: ClosedRange<Int>?
     /// Множник швидкості, 0.5…1.5. Зміна під час гри перебудовує розклад від поточної долі.
     var speed: Double = 1 {
         didSet {
@@ -128,6 +131,7 @@ final class PlaybackController {
         }
         stop()
         selection = nil
+        lastSelection = nil
         // Зняття виділення переносить позицію за старими Timeline; нова п'єса завжди починається з початку.
         position = 0
         startBeat = 0
@@ -300,6 +304,29 @@ final class PlaybackController {
             position = clamped
             startBeat = clamped
         }
+    }
+
+    /// На початок циклу або п'єси; під час гри звучить одразу звідти. Розгін лишається на своїй сходинці.
+    func restart() {
+        let wasActive = isActive
+        if wasActive { halt() }
+        position = 0
+        startBeat = 0
+        if wasActive { start(from: Playback.startPosition(0, track: trackURL == nil ? nil : track, looping: loopTimeline != nil), countIn: false) }
+    }
+
+    /// Знімає цикл або повертає останній. Якщо його ще не було, бере перший збережений, інакше поточний такт із наступним.
+    func toggleLoop(saved: [LoopRange], barCount: Int) {
+        guard unavailableReason == nil, barCount > 0 else { return }
+        let last = lastSelection ?? saved.first.map { $0.firstBar...$0.lastBar }
+        selection = selection == nil ? last ?? loopFromCursor(barCount: barCount) : nil
+    }
+
+    /// Поточний такт і наступний, а коли цикл уже є — два такти після нього.
+    func loopFromCursor(barCount: Int) -> ClosedRange<Int> {
+        let last = max(0, barCount - 1)
+        let first = min(last, selection.map { $0.upperBound + 1 } ?? barNumber - 1)
+        return first...min(last, first + 1)
     }
 
     /// Тап по такту (SC-10): позиція на першу подію першого входження такту `bar` (лінійний індекс).
