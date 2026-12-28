@@ -338,11 +338,12 @@ final class PlaybackController {
 
     /// Тап по аркушу (SC-10): позиція на ноту такту `bar` (лінійний індекс), найближчу до `x`; без `x` — на початок такту.
     /// Під час гри звучить одразу звідти, без відліку; цикл і сходинка розгону лишаються.
-    /// Перша нота п'єси — її початок, тож з неї знову звучить вступ. Такт поза виділенням знімає виділення.
-    func seek(toBar bar: Int, x: CGFloat? = nil, map: LayoutMap? = nil) {
+    /// Перша нота п'єси — її початок, тож з неї знову звучить вступ. Такт поза виділенням знімає виділення,
+    /// а з `leavingLoop` (подвійний тап у циклі) його знімає будь-який такт.
+    func seek(toBar bar: Int, x: CGFloat? = nil, map: LayoutMap? = nil, leavingLoop: Bool = false) {
         if isActive { tick() }
         let wasActive = isActive
-        let leaves = selection.map { !$0.contains(bar) } ?? false
+        let leaves = selection.map { leavingLoop || !$0.contains(bar) } ?? false
         guard let current = cursorTimeline, let next = leaves ? timeline : current else { return }
         let near = leaves ? CursorGeometry.mapBeat(beat, from: current, to: next) : beat
         guard let target = CursorGeometry.seekBeat(x: x, bar: bar, near: near, timeline: next, map: map) else { return }

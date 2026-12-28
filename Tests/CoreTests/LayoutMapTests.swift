@@ -136,6 +136,29 @@ final class LayoutMapTests: XCTestCase {
         }
     }
 
+    /// Подвійний тап: два дотики поруч і поспіль, обидва в тому самому такті.
+    func testSecondTapOnTheSameBarIsADoubleTap() {
+        let box = { (x: CGFloat, y: CGFloat, piece: Int) in BarBox(piece: piece, page: 0, rect: CGRect(x: x, y: y, width: 100, height: 40)) }
+        let map = LayoutMap(bars: [0: [box(0, 100, 0), box(0, 400, 1)], 1: [box(100, 100, 0)]])
+        let tap = BarTap(bar: 0, page: 0, point: CGPoint(x: 90, y: 120), location: CGPoint(x: 300, y: 500), time: 10)
+        func double(_ dx: CGFloat, _ dy: CGFloat, after: TimeInterval = 0.2, scale: CGFloat = 1) -> Bool {
+            tap.isDoubled(by: CGPoint(x: 300 + dx, y: 500 + dy), at: 10 + after, scale: scale, map: map)
+        }
+        XCTAssertTrue(double(0, 0))
+        XCTAssertTrue(double(-15, 10))
+        XCTAssertTrue(double(0, 0, after: BarTap.interval))
+        XCTAssertFalse(double(0, 0, after: BarTap.interval + 0.01), "два окремі тапи")
+        XCTAssertFalse(double(0, 0, after: -1))
+        XCTAssertFalse(double(-BarTap.slop - 1, 0), "той самий такт, але інша нота")
+        XCTAssertFalse(double(15, 0), "сусідній такт")
+        // На збільшеному аркуші ті самі 15 pt екрана — лише 7,5 pt аркуша: це ще такт 1.
+        XCTAssertTrue(double(15, 0, scale: 2))
+        XCTAssertFalse(double(0, 0, scale: 0), "аркуша немає на екрані")
+        // Такт з тим самим номером в іншій п'єсі аркуша.
+        let other = BarTap(bar: 0, page: 0, point: CGPoint(x: 50, y: 420), location: .zero, time: 0)
+        XCTAssertFalse(other.isDoubled(by: .zero, at: 0.1, scale: 1, map: map))
+    }
+
     func testTapFindsBarUnderPointOnlyOnItsPage() throws {
         let map = ScoreLayout.layout(for: try fixture("sample")).map
         let box = try XCTUnwrap(map.boxes(bar: 7).first)
