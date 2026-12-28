@@ -45,7 +45,7 @@ struct LoopChips: View {
                     .accessibilityLabel("Дії з циклом \(selected.name)")
                 }
                 if let bars = playback.selection, selected == nil {
-                    Button("Зберегти \(PlaybackOverlay.numbers(bars))", systemImage: "plus") { saving = LoopDraft(bars: bars) }
+                    Button("Зберегти \(PlaybackOverlay.numbers(bars))", systemImage: "plus") { saving = LoopDraft(bars: bars, ramp: playback.ramp) }
                         .buttonStyle(ChipStyle(outlined: true))
                         .accessibilityLabel("Зберегти цикл, \(Self.bars(bars))")
                 } else {
@@ -88,6 +88,7 @@ struct LoopChips: View {
 struct LoopDraft: Identifiable {
     let id = UUID()
     let bars: ClosedRange<Int>
+    let ramp: TempoRamp?
 }
 
 /// Лист «Зберегти цикл»: назва непорожня після обрізання пробілів, межі — виділені такти.
@@ -130,7 +131,7 @@ struct SaveLoopSheet: View {
 
     private func save() {
         guard !trimmed.isEmpty else { return }
-        store.saveLoop(pageID, name: trimmed, bars: draft.bars)
+        store.saveLoop(pageID, name: trimmed, bars: draft.bars, ramp: draft.ramp)
         dismiss()
     }
 }

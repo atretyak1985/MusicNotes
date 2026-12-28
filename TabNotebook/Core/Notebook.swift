@@ -434,11 +434,11 @@ extension Page {
     /// Додає цикл тактів `firstBar...lastBar` (межі можна передати в будь-якому порядку). `nil`, якщо назва порожня
     /// після обрізання пробілів або такти виходять за `0..<barCount`.
     @discardableResult
-    public mutating func addLoop(name: String, firstBar: Int, lastBar: Int) -> LoopRange? {
+    public mutating func addLoop(name: String, firstBar: Int, lastBar: Int, ramp: TempoRamp? = nil) -> LoopRange? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let first = min(firstBar, lastBar), last = max(firstBar, lastBar)
         guard !name.isEmpty, first >= 0, last < barCount else { return nil }
-        let loop = LoopRange(name: name, firstBar: first, lastBar: last)
+        let loop = LoopRange(name: name, firstBar: first, lastBar: last, ramp: ramp)
         loops.append(loop)
         return loop
     }
@@ -449,6 +449,14 @@ extension Page {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let index = loops.firstIndex(where: { $0.id == id }) else { return false }
         loops[index].name = name
+        return true
+    }
+
+    /// Запам'ятовує налаштування розгону циклу.
+    @discardableResult
+    public mutating func setRamp(_ ramp: TempoRamp, loop id: LoopRange.ID) -> Bool {
+        guard let index = loops.firstIndex(where: { $0.id == id }) else { return false }
+        loops[index].ramp = ramp
         return true
     }
 
