@@ -13,6 +13,8 @@ protocol SheetSurface: AnyObject {
     var regionLayerIndex: UInt32? { get }
     func viewRect(_ rect: CGRect, page: Int) -> CGRect?
     func sheetPoint(_ location: CGPoint) -> (page: Int, point: CGPoint)?
+    /// Видима частина аркуша в координатах `host`.
+    var visibleRect: CGRect { get }
     /// Прокручує аркуш до рядка, якщо той не повністю видно.
     func reveal(_ rect: CGRect, page: Int)
 }
@@ -29,6 +31,8 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
     var controller: PlaybackController? {
         didSet {
             guard controller !== oldValue else { return }
+            lastSelection = controller?.selection
+            focus = .cursor
             observeController()
             refresh()
         }
@@ -72,6 +76,15 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
     /// Курсор на зупиненому програвачі показується після тапу по такту, навіть якщо це перший такт.
     private var showsIdleCursor = false
     private var lastState: PlaybackController.State?
+    /// Що людина вибрала останнім: ноту чи цикл. Саме це має лишатися видимим над панеллю керування.
+    private var focus = Focus.cursor
+    private var lastSelection: ClosedRange<Int>?
+    /// Розмір видимої частини аркуша під час останньої розкладки.
+    private var shownSize = CGSize.zero
+    private var pendingReveal: Task<Void, Never>?
+    private var lastReveal: CFTimeInterval = -.infinity
+
+    private enum Focus { case cursor, loop }
 
     private struct LineKey: Equatable {
         var page: Int
@@ -145,6 +158,9 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         stopDisplayLink()
         endDrag()
         endEdgeDrag()
+        pendingReveal?.cancel()
+        pendingReveal = nil
+        shownSize = .zero
         [tap, longPress].compactMap { $0 }.forEach { $0.view?.removeGestureRecognizer($0) }
         tap = nil
         longPress = nil
@@ -163,6 +179,7 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        viewportChanged()
         refresh() // складання й розкладання Duo, поворот
     }
 
@@ -267,6 +284,62 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
             .compactMap(\.outer).reduce(staff) { $0.union($1) }
     }
 
+    // MARK: Вибране місце
+
+    /// Видима частина аркуша змінила розмір. Якщо панель керування закрила вибрану ноту чи початок циклу, аркуш прокручується до них.
+    /// Місце, яке людина сама прокрутила геть ще до цього, лишається там, де є.
+    func viewportChanged() {
+        guard let surface else { return }
+        let visible = surface.visibleRect, before = shownSize
+        guard visible.size != before else { return }
+        shownSize = visible.size
+        guard before.width == visible.width, visible.height < before.height, let row = focusRow else { return }
+        let wasShown = CursorGeometry.showsRow(row.shown, visible: CGRect(origin: visible.origin, size: before))
+        // Аркуш ще їде до вибраного місця, а висота вже інша: кінцеву точку треба порахувати заново.
+        let moving = CACurrentMediaTime() - lastReveal < 0.5
+        guard wasShown || moving || pendingReveal != nil else { return }
+        pendingReveal?.cancel()
+        // Панель виїжджає кілька кадрів: чекаємо остаточної висоти.
+        pendingReveal = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
+            self?.pendingReveal = nil
+            self?.revealFocus()
+        }
+    }
+
+    /// Прокручує аркуш до вибраної ноти чи початку циклу, якщо їх не видно й аркуша зараз не торкаються.
+    private func revealFocus() {
+        guard let surface, let row = focusRow, !CursorGeometry.showsRow(row.shown, visible: surface.visibleRect) else { return }
+        if let scroll = surface.scroll, scroll.isTracking || scroll.isDecelerating { return }
+        guard dragRange == nil else { return }
+        lastReveal = CACurrentMediaTime()
+        surface.reveal(row.rect, page: row.page)
+    }
+
+    /// Рядок вибраної ноти або першого такту циклу: на аркуші та в координатах `host`.
+    private var focusRow: (page: Int, rect: CGRect, shown: CGRect)? {
+        guard let surface, let map, let controller else { return nil }
+        let line: (page: Int, rect: CGRect)?
+        if focus == .loop, let bars = controller.selection {
+            line = CursorGeometry.lineRect(bar: bars.lowerBound, map: map, piece: piece)
+        } else if !cursorLayer.isHidden, let timeline = controller.cursorTimeline {
+            line = CursorGeometry.lineRect(beat: controller.beat, timeline: timeline, map: map, piece: piece)
+        } else {
+            line = nil
+        }
+        guard let line else { return nil }
+        let rect = outerRow(line.rect, page: line.page, map: map)
+        return surface.viewRect(rect, page: line.page).map { (line.page, rect, $0) }
+    }
+
+    /// Виділення з жесту: палець уже на місці, тож аркуш не рухається.
+    private func selectByHand(_ range: ClosedRange<Int>) {
+        lastSelection = range
+        focus = .loop
+        controller?.selection = range
+    }
+
     // MARK: Програвач
 
     /// Стежить за станом і виділенням, а на зупиненому програвачі — і за позицією (тап, кінець п'єси).
@@ -291,7 +364,12 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         let state = controller?.state
         if state == .idle, let lastState, lastState != .idle { showsIdleCursor = false }
         lastState = state
+        let selection = controller?.selection, chosen = selection != nil && selection != lastSelection
+        lastSelection = selection
+        if chosen { focus = .loop }
+        if controller?.isActive == true { focus = .cursor } // за курсором стежить автоскрол
         refresh()
+        if chosen, focus == .loop { revealFocus() }
     }
 
     private func startDisplayLink() {
@@ -319,7 +397,9 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
         guard let controller else { return }
         controller.seek(toBar: bar, x: x, map: map)
         showsIdleCursor = true
+        focus = .cursor
         refresh()
+        revealFocus()
     }
 
     // MARK: Жести аркуша
@@ -352,7 +432,7 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
-        guard let controller, let map else { return }
+        guard let map else { return }
         switch gesture.state {
         case .began:
             guard let at = sheetPoint(gesture), let hit = map.hit(at: at.point, page: at.page), hit.piece == piece else {
@@ -370,7 +450,7 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
                   let range = map.bars(from: start, to: at) else { return }
             update(range)
         case .ended:
-            if let dragRange { controller.selection = dragRange }
+            if let dragRange { selectByHand(dragRange) }
             endDrag()
         case .cancelled, .failed:
             endDrag()
@@ -421,7 +501,7 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
             followFinger()
         case .ended:
             // Збережений цикл не змінюється: новий діапазон стає незбереженим виділенням.
-            if let dragRange { controller.selection = dragRange }
+            if let dragRange { selectByHand(dragRange) }
             endEdgeDrag()
             refresh()
         case .cancelled, .failed:
@@ -467,7 +547,7 @@ final class PlaybackOverlay: UIView, UIGestureRecognizerDelegate {
     private func step(_ edge: LoopEdge, by delta: Int) {
         guard let controller, let range = controller.selection, let map else { return }
         let count = map.bars.filter { $0.value.contains { $0.piece == piece } }.count
-        controller.selection = LoopRange.moved(edge, of: range, by: delta, barCount: count)
+        selectByHand(LoopRange.moved(edge, of: range, by: delta, barCount: count))
         refresh()
     }
 
@@ -646,6 +726,7 @@ final class PDFSurface: SheetSurface {
 
     var host: UIView { pdfView ?? overlay }
     var regionLayerIndex: UInt32? { nil }
+    var visibleRect: CGRect { pdfView.map { $0.bounds.inset(by: $0.safeAreaInsets) } ?? .zero }
 
     func viewRect(_ rect: CGRect, page index: Int) -> CGRect? {
         guard let pdfView, let page = pdfView.document?.page(at: index) else { return nil }
@@ -660,7 +741,7 @@ final class PDFSurface: SheetSurface {
 
     func reveal(_ rect: CGRect, page index: Int) {
         guard let pdfView, let shown = viewRect(rect, page: index), let page = pdfView.document?.page(at: index) else { return }
-        guard CursorGeometry.needsScroll(line: shown, visible: pdfView.bounds.inset(by: pdfView.safeAreaInsets)) else { return }
+        guard CursorGeometry.needsScroll(line: shown, visible: visibleRect) else { return }
         pdfView.go(to: pageRect(rect.insetBy(dx: 0, dy: -scrollPadding), page: page, in: pdfView), on: page)
     }
 

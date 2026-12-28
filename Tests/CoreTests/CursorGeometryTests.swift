@@ -45,6 +45,14 @@ final class CursorGeometryTests: XCTestCase {
         // Порожня видима область (view ще не розкладено) — не прокручувати.
         XCTAssertFalse(CursorGeometry.needsScroll(line: r, visible: .zero))
 
+        // Рядок видно за висотою, навіть якщо збільшений аркуш ширший за екран.
+        XCTAssertTrue(CursorGeometry.showsRow(r, visible: r.insetBy(dx: r.width / 4, dy: 0)))
+        XCTAssertTrue(CursorGeometry.showsRow(r, visible: .zero))
+        // Панель керування знизу закрила рядок, або його прокрутили вгору.
+        let above = CGRect(x: r.minX, y: r.minY - 300, width: r.width, height: 300 + r.height / 2)
+        XCTAssertFalse(CursorGeometry.showsRow(r, visible: above))
+        XCTAssertFalse(CursorGeometry.showsRow(r, visible: r.offsetBy(dx: 0, dy: r.height / 2)))
+
         // Рядок курсора: доля всередині такту 5 дає рядок такту 5.
         let beat = try XCTUnwrap(CursorGeometry.seekBeat(forBar: 4, timeline: timeline)) + 0.5
         let current = try XCTUnwrap(CursorGeometry.lineRect(beat: beat, timeline: timeline, map: map))

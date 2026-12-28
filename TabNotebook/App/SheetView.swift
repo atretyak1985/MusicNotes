@@ -75,6 +75,7 @@ final class SheetScrollView: UIScrollView, SheetSurface {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        overlay.viewportChanged()
         let width = bounds.width - safeAreaInsets.left - safeAreaInsets.right
         let height = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         // Висота важить лише для підставки: інакше панель керування перемальовувала б ноти.
@@ -155,6 +156,7 @@ final class SheetScrollView: UIScrollView, SheetSurface {
     var scroll: UIScrollView? { self }
     /// Ділянка циклу лежить під нотами.
     var regionLayerIndex: UInt32? { 0 }
+    var visibleRect: CGRect { convert(bounds.inset(by: adjustedContentInset), to: canvas) }
     func viewRect(_ rect: CGRect, page: Int) -> CGRect? { rect }
     func sheetPoint(_ location: CGPoint) -> (page: Int, point: CGPoint)? { (0, location) }
 
