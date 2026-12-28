@@ -11,6 +11,7 @@ struct SheetView: UIViewRepresentable {
     var twoRows = false
     /// Такт, позначений бурштином на екрані «Звірити».
     var marked: Int?
+    var turner: ScreenTurner?
 
     func makeUIView(context: Context) -> SheetScrollView { SheetScrollView() }
 
@@ -18,6 +19,7 @@ struct SheetView: UIViewRepresentable {
         view.show(title: title, piece: piece, twoRows: twoRows, marked: marked)
         view.overlay.loops = loops
         view.overlay.controller = playback
+        turner?.view = view
     }
 
     static func dismantleUIView(_ view: SheetScrollView, coordinator: ()) { view.overlay.detach() }
@@ -136,6 +138,15 @@ final class SheetScrollView: UIScrollView, SheetSurface {
     private func clampedOffset(_ y: CGFloat) -> CGFloat {
         let top = -adjustedContentInset.top
         return min(max(top, y + top), max(top, contentSize.height - bounds.height + adjustedContentInset.bottom))
+    }
+
+    /// На екран уперед чи назад, від цілого рядка.
+    func turn(forward: Bool) {
+        let top = canvas.frame.minY
+        turn(forward: forward, rows: layout?.rows.map { row in
+            let frame = row.frame.offsetBy(dx: 0, dy: top - 6)
+            return frame.minY...max(frame.minY, frame.maxY)
+        } ?? [])
     }
 
     // MARK: SheetSurface

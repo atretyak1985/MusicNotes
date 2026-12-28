@@ -12,6 +12,8 @@ struct TrackPlan: Equatable {
     /// Коло циклу (`Backtrack.segment`); `nil` — трек грає до кінця файлу.
     var loopStart: TimeInterval?
     var loopDuration: TimeInterval?
+    /// Розгін: відрізки треку в різних темпах, що звучать поспіль від `leadIn` (`StretchedTrack`). Решта полів тоді не діє.
+    var stages: [StretchStage] = []
 }
 
 /// Аудіограф програвача (D-3, D-5, D-6): один `AVAudioEngine` з одним `AVAudioSourceNode`,
@@ -27,7 +29,7 @@ struct TrackPlan: Equatable {
 @MainActor
 final class PlaybackEngine {
     /// Формат вузла-джерела: 48 кГц mono Float32. Мікшер сам переводить його в частоту виходу.
-    static let sampleRate = 48_000.0
+    nonisolated static let sampleRate = 48_000.0
 
     /// Викликається на головному потоці, коли систему перервала відтворення (дзвінок, інший застосунок,
     /// зміна аудіомаршруту).
@@ -44,6 +46,9 @@ final class PlaybackEngine {
     private let player = AVAudioPlayerNode()
     private let timePitch = AVAudioUnitTimePitch()
     private var trackFormat: AVAudioFormat?
+    /// Для розгону: грає вже розтягнутий трек (`StretchedTrack`), тож стоїть повз time pitch.
+    private let rampPlayer = AVAudioPlayerNode()
+    private var stretched: StretchedTrack?
     private var file: AVAudioFile?
     private var fileURL: URL?
     /// Трек, що грає зараз, і секунда треку, яку чути, коли плеєр на кадрі 0 (з поправкою на затримку time pitch).
@@ -57,7 +62,10 @@ final class PlaybackEngine {
 
     /// Гучність треку (SC-13); діє одразу, ноти й метроном не зачіпає.
     var trackVolume: Float = 1 {
-        didSet { player.volume = trackVolume }
+        didSet {
+            player.volume = trackVolume
+            rampPlayer.volume = trackVolume
+        }
     }
 
     /// Затримка виходу в кадрах вузла-джерела: скільки звуку вже відрендерено, але ще не почуто.
@@ -88,7 +96,10 @@ final class PlaybackEngine {
         configureIfNeeded()
         halt()
         // Файл відкривається до старту рушія: помилка читання не лишає півзапущеного графа.
-        let file = try track.map { try openFile($0.url) }
+        let ramped = try track.flatMap { track in
+            track.stages.isEmpty ? nil : try StretchedTrack(url: track.url, stages: track.stages, player: rampPlayer)
+        }
+        let file = ramped == nil ? try track.map { try openFile($0.url) } : nil
         if let file { connectTrack(format: file.processingFormat) }
         slot.renderer = renderer
         // З треком render-блок чекає на спільний старт; без треку грає одразу, як і раніше.
@@ -97,14 +108,22 @@ final class PlaybackEngine {
         do {
             try engine.start()
         } catch {
+            ramped?.cancel()
+            rampPlayer.stop()
             slot.renderer = nil
             slot.setStart(0)
             throw error
         }
         active = true
-        guard let track, let file else { return }
+        guard let track else { return }
         let start = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: Self.startDelay)
-        schedule(track, file: file, start: start)
+        if let file {
+            schedule(track, file: file, start: start)
+        } else {
+            stretched = ramped
+            rampPlayer.volume = trackVolume
+            rampPlayer.play(at: AVAudioTime(hostTime: start + AVAudioTime.hostTime(forSeconds: max(0, track.leadIn))))
+        }
         slot.setStart(start)
     }
 
@@ -119,6 +138,9 @@ final class PlaybackEngine {
         active = false
         engine.stop()
         player.stop()
+        stretched?.cancel()
+        stretched = nil
+        rampPlayer.stop()
         plan = nil
         slot.renderer = nil
         slot.setStart(0)
@@ -226,6 +248,8 @@ final class PlaybackEngine {
         engine.connect(source, to: engine.mainMixerNode, format: format)
         engine.attach(player)
         engine.attach(timePitch)
+        engine.attach(rampPlayer)
+        engine.connect(rampPlayer, to: engine.mainMixerNode, format: StretchedTrack.format)
 
         let center = NotificationCenter.default
         observers.add(center.addObserver(forName: AVAudioSession.interruptionNotification,

@@ -23,6 +23,8 @@ enum Theme {
     static let onAmber = color(0x3A2A05, 0xFFE3A1)
     /// Крапка на кнопці «Ще»: на світлій панелі блідий бурштин губиться.
     static let dot = color(0xE0A21B, 0xFFC94D)
+    /// Тюнер: струна строїть.
+    static let tuned = color(0x2C7A4B, 0x7ACB97)
     static let control = color(0xFFFFFF, 0x2B2420)
     static let loop = color(0xECEBE8, 0x332A25)
 
@@ -93,6 +95,7 @@ extension Color {
     static let muted = Color(uiColor: Theme.muted), line = Color(uiColor: Theme.line), hairline = Color(uiColor: Theme.hairline)
     static let rust = Color(uiColor: Theme.accent), onRust = Color(uiColor: Theme.onAccent)
     static let amber = Color(uiColor: Theme.amber), onAmber = Color(uiColor: Theme.onAmber)
+    static let tuned = Color(uiColor: Theme.tuned)
     static let control = Color(uiColor: Theme.control), loopFill = Color(uiColor: Theme.loop)
 }
 

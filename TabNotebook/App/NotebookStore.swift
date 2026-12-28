@@ -269,14 +269,18 @@ final class NotebookStore {
 
     /// Зберігає виділені такти циклом з назвою (D-8). `nil`, якщо назва порожня чи такти поза п'єсою.
     @discardableResult
-    func saveLoop(_ id: Page.ID, name: String, bars: ClosedRange<Int>) -> LoopRange? {
+    func saveLoop(_ id: Page.ID, name: String, bars: ClosedRange<Int>, ramp: TempoRamp? = nil) -> LoopRange? {
         var saved: LoopRange?
-        update(id) { saved = $0.addLoop(name: name, firstBar: bars.lowerBound, lastBar: bars.upperBound) }
+        update(id) { saved = $0.addLoop(name: name, firstBar: bars.lowerBound, lastBar: bars.upperBound, ramp: ramp) }
         return saved
     }
 
     func renameLoop(_ id: Page.ID, loop: LoopRange.ID, to name: String) {
         update(id) { $0.renameLoop(loop, to: name) }
+    }
+
+    func setRamp(_ id: Page.ID, loop: LoopRange.ID, _ ramp: TempoRamp) {
+        update(id) { $0.setRamp(ramp, loop: loop) }
     }
 
     func deleteLoop(_ id: Page.ID, loop: LoopRange.ID) {
@@ -370,6 +374,13 @@ final class NotebookStore {
     func opened(_ id: Page.ID?) {
         guard let id = page(id)?.id, let index = book.pages.firstIndex(where: { $0.id == id }) else { return }
         book.pages[index].openedAt = Date()
+        try? save()
+    }
+
+    /// Дописує зігране у щоденник. Невдалий запис не показуємо: посеред гри це лише заважало б, а час збережеться з наступним.
+    func practiced(_ id: Page.ID, seconds: Int, tempo: Int?) {
+        guard loadError == nil, let id = page(id)?.id else { return }
+        book.practiced(id, seconds: seconds, tempo: tempo, day: PracticeDay.key(.now))
         try? save()
     }
 

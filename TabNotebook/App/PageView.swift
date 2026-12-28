@@ -23,6 +23,7 @@ struct PageView: View {
     @Binding var columns: NavigationSplitViewVisibility
     /// Підтвердження показує `RootView`, спільне зі змістом.
     @Binding var deleting: Page?
+    @Binding var showingTuner: Bool
     /// Вибір у меню вигляду; `nil` — перший доступний.
     @State private var chosenMode: SheetMode?
     @State private var document: PDFDocument?
@@ -42,6 +43,10 @@ struct PageView: View {
     @State private var frame = Frame()
     /// Транспорт живе стільки, скільки відкрита сторінка: тимчасовий темп не зберігається.
     @State private var playback = PlaybackController()
+    @State private var turner = ScreenTurner()
+    @State private var recorder = PracticeRecorder()
+    @Environment(\.scenePhase) private var phase
+    @AppStorage(PedalSettings.key) private var pedals = ""
 
     private struct LoadKey: Equatable { var mode: SheetMode; var clean: Bool; var revision: Int }
     private struct Frame: Equatable { var size = CGSize.zero; var fullWidth: CGFloat = 0; var bottom: CGFloat = 0; var windowBottom: CGFloat = 0; var windowRight: CGFloat = 0 }
@@ -62,7 +67,8 @@ struct PageView: View {
     /// У вікні iPad частину панелі займають кнопки вікна.
     private static let pad = UIDevice.current.userInterfaceIdiom == .pad
 
-    var body: some View {
+    /// Ноти, панель керування й системна панель; окремо від `body`, бо одним виразом компілятор його не подужує.
+    private var screen: some View {
         VStack(spacing: 0) {
             notes
                 .overlay(alignment: .bottom) {
@@ -84,6 +90,7 @@ struct PageView: View {
                          windowBottom: global.maxY + insets.bottom, windowRight: global.maxX + insets.trailing)
         } action: { frame = $0 }
         .background(mode == .screen ? Color.sheet : .ground)
+        .background(KeyCatcher(onKey: press))
         .navigationTitle(page.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title) // назва стоїть над нотами й прокручується разом з ними
@@ -97,14 +104,28 @@ struct PageView: View {
             loaded = true
         }
         .toolbar { toolbar }
+    }
+
+    var body: some View {
+        screen
         .onChange(of: page.piece, initial: true) { playback.load(sheet: page.sheet) }
         .onChange(of: page.activeBacktrack, initial: true) {
             playback.setTrack(page.activeBacktrack, url: page.activeBacktrack.map(store.audioURL))
         }
-        .onAppear { PlayerDefaults.apply(to: playback) }
-        .onChange(of: playback.isActive) { keeper.setPlaying($1) }
+        .onAppear {
+            PlayerDefaults.apply(to: playback)
+            recorder.save = { [store, id = page.id] in store.practiced(id, seconds: $0, tempo: $1) }
+            playback.onPass = { [recorder] in recorder.passed(at: $0) }
+        }
+        .onChange(of: playback.isActive) {
+            keeper.setPlaying($1)
+            recorder.setPlaying($1)
+        }
+        .onChange(of: showingTuner) { if $1 { playback.pause() } }
+        .onChange(of: phase) { if $1 == .background { recorder.flush() } }
         .onDisappear {
             playback.stop()
+            recorder.setPlaying(false)
             keeper.setPlaying(false)
         }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
@@ -139,10 +160,10 @@ struct PageView: View {
 
     @ViewBuilder private var notes: some View {
         if mode == .screen, let piece = page.piece {
-            SheetView(title: page.title, piece: piece, playback: playback, loops: page.loops, twoRows: stand && showingControls)
+            SheetView(title: page.title, piece: piece, playback: playback, loops: page.loops, twoRows: stand && showingControls, turner: turner)
                 .ignoresSafeArea(edges: showingControls ? [] : .bottom)
         } else if let document {
-            PDFPreview(document: document, playback: layoutMap == nil ? nil : playback, map: layoutMap, loops: page.loops)
+            PDFPreview(document: document, playback: layoutMap == nil ? nil : playback, map: layoutMap, loops: page.loops, turner: turner)
                 .ignoresSafeArea(edges: showingControls ? [] : .bottom)
         } else if loaded {
             ContentUnavailableView("Файл сторінки не знайдено", systemImage: "doc.questionmark")
@@ -161,6 +182,22 @@ struct PageView: View {
         }
     }
 
+    /// Клавіша педалі: `false`, якщо вона нічого не означає.
+    private func press(_ key: Int) -> Bool {
+        guard let action = PedalSetup(stored: pedals).action(forKey: key) else { return false }
+        keeper.touched()
+        switch action {
+        case .playPause: playback.togglePlay()
+        case .loopStart: playback.restart()
+        case .toggleLoop: playback.toggleLoop(saved: page.loops, barCount: page.barCount)
+        case .nextScreen: turner.turn(forward: true)
+        case .previousScreen: turner.turn(forward: false)
+        case .nextPiece: step(1)
+        case .previousPiece: step(-1)
+        }
+        return true
+    }
+
     // MARK: Системна панель
 
     /// Усі кнопки сторінки — в одній системній панелі: на розкритому Duo вона збоку, у портреті зверху.
@@ -174,7 +211,8 @@ struct PageView: View {
             }
                 .buttonStyle(.borderedProminent)
                 .tint(.rust)
-                .keyboardShortcut(.space, modifiers: [])
+                // Якщо пробіл надсилає педаль, діє те, що вибрано для неї.
+                .keyboardShortcut(PedalSetup(stored: pedals).action(forKey: PedalSetup.space) == nil ? KeyboardShortcut(.space, modifiers: []) : nil)
                 .disabled(playback.unavailableReason != nil)
                 .accessibilityHint(playback.unavailableReason ?? "")
         }
@@ -235,6 +273,7 @@ struct PageView: View {
         Section { MarkButtons(page: page) }
         if !roomy { Section { neighbors } }
         if !sharesInBar { shareButton }
+        Button("Тюнер", systemImage: "tuningfork") { showingTuner = true }
         Button("Назва, теги, нотатка", systemImage: "pencil") { editing = true }
         if page.sheet != nil, page.hasOriginal {
             if page.checkCount == 0 { Button("Виправити ноти", systemImage: "checklist") { checking = true } }

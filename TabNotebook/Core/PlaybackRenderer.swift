@@ -73,6 +73,7 @@ public enum Playback {
 ///
 /// Кадр 0 — момент старту. Перші `countInFrames` кадрів звучить лише відлік, далі — тіло п'єси довжиною
 /// `lengthFrames`. З `loop` тіло повторюється (`кадр mod lengthFrames`) без відліку, без цього після кінця — тиша.
+/// `LapPlan` (цикл із розгоном) — кілька таких тіл поспіль, кожне у своєму темпі й зі своєю кількістю кіл.
 public final class PlaybackRenderer {
     private struct NoteEvent {
         var frame: Int
@@ -86,6 +87,17 @@ public final class PlaybackRenderer {
         var accent: Bool
     }
 
+    /// Тіло одного темпу з подіями у кадрах від свого початку, відсортованими за кадром.
+    private struct Body {
+        var notes: UnsafeMutablePointer<NoteEvent>
+        var noteCount: Int
+        var clicks: UnsafeMutablePointer<ClickEvent>
+        var clickCount: Int
+        var length: Int
+        /// 0 — без кінця.
+        var laps: Int
+    }
+
     /// Найбільший шматок, який рендериться за раз; довші запити діляться на шматки.
     public let maxFrames: Int
     public let countInFrames: Int
@@ -95,11 +107,8 @@ public final class PlaybackRenderer {
     private let synth: PluckSynth
     private let click: Click
     private let clickLength: Int
-    // Події тіла з кадрами від початку тіла (без відліку), відсортовані за кадром.
-    private let notes: UnsafeMutablePointer<NoteEvent>
-    private let noteCount: Int
-    private let clicks: UnsafeMutablePointer<ClickEvent>
-    private let clickCount: Int
+    private let bodies: UnsafeMutablePointer<Body>
+    private let bodyCount: Int
     // Клацання відліку з кадрами від старту.
     private let countInClicks: UnsafeMutablePointer<ClickEvent>
     private let countInCount: Int
@@ -111,6 +120,9 @@ public final class PlaybackRenderer {
 
     // Стан render-потоку.
     private var position = 0
+    private var bodyIndex = 0
+    /// Кадр (без відліку), з якого почалося поточне тіло.
+    private var bodyStart = 0
     private var lap = 0
     private var noteIndex = 0
     private var clickIndex = 0
@@ -119,28 +131,44 @@ public final class PlaybackRenderer {
     /// - Parameters:
     ///   - metronome: клацання на кожну долю тіла; відлік звучить незалежно від нього.
     ///   - loop: повторювати тіло без кінця (цикл фази 7).
-    public init(schedule: PlaybackSchedule, gains: Gains = Gains(), metronome: Bool = false, loop: Bool = false,
-                maxFrames: Int = 4_096, seed: UInt64 = 0x9E37_79B9_7F4A_7C15) {
+    public convenience init(schedule: PlaybackSchedule, gains: Gains = Gains(), metronome: Bool = false, loop: Bool = false,
+                            maxFrames: Int = 4_096, seed: UInt64 = 0x9E37_79B9_7F4A_7C15) {
+        self.init(bodies: [(schedule, loop && schedule.lengthFrames > 0 ? nil : 1)], gains: gains, metronome: metronome,
+                  maxFrames: maxFrames, seed: seed)
+    }
+
+    /// Цикл із розгоном: відрізки плану звучать поспіль, останній — без кінця.
+    public convenience init(plan: LapPlan, gains: Gains = Gains(), metronome: Bool = false,
+                            maxFrames: Int = 4_096, seed: UInt64 = 0x9E37_79B9_7F4A_7C15) {
+        self.init(bodies: plan.stages.map { ($0.schedule, $0.schedule.lengthFrames > 0 ? $0.laps : 1) }, gains: gains, metronome: metronome,
+                  maxFrames: maxFrames, seed: seed)
+    }
+
+    /// Відлік береться з першого розкладу. `laps == nil` — без кінця.
+    private init(bodies items: [(schedule: PlaybackSchedule, laps: Int?)], gains: Gains, metronome: Bool, maxFrames: Int, seed: UInt64) {
+        let schedule = items[0].schedule
         self.maxFrames = max(1, maxFrames)
         countInFrames = max(0, schedule.countInFrames)
         lengthFrames = max(0, schedule.lengthFrames)
-        self.loop = loop && schedule.lengthFrames > 0
+        loop = items[items.count - 1].laps == nil
         synth = PluckSynth(sampleRate: schedule.sampleRate, seed: seed)
         click = Click(sampleRate: schedule.sampleRate)
         clickLength = click.length
 
-        let bodyStart = schedule.countInFrames
-        let noteEvents: [NoteEvent] = schedule.notes.compactMap { note in
-            guard let open = Fretboard.openMIDI(string: note.string) else { return nil }
-            return NoteEvent(frame: note.frame - bodyStart, string: note.string,
-                             frequency: Fretboard.frequency(midi: open + note.fret), velocity: note.velocity)
-        }.sorted { $0.frame < $1.frame }
-        let clickEvents = schedule.clicks.map { ClickEvent(frame: $0.frame - bodyStart, accent: $0.accent) }
-            .sorted { $0.frame < $1.frame }
+        (bodies, bodyCount) = Self.copy(items.map { schedule, laps in
+            let start = schedule.countInFrames
+            let (notes, noteCount) = Self.copy(schedule.notes.compactMap { note -> NoteEvent? in
+                guard let open = Fretboard.openMIDI(string: note.string) else { return nil }
+                return NoteEvent(frame: note.frame - start, string: note.string,
+                                 frequency: Fretboard.frequency(midi: open + note.fret), velocity: note.velocity)
+            }.sorted { $0.frame < $1.frame })
+            let (clicks, clickCount) = Self.copy(schedule.clicks.map { ClickEvent(frame: $0.frame - start, accent: $0.accent) }
+                .sorted { $0.frame < $1.frame })
+            return Body(notes: notes, noteCount: noteCount, clicks: clicks, clickCount: clickCount,
+                        length: max(0, schedule.lengthFrames), laps: laps ?? 0)
+        })
         let countInEvents = schedule.countInClicks.map { ClickEvent(frame: $0.frame, accent: $0.accent) }
             .sorted { $0.frame < $1.frame }
-        (notes, noteCount) = Self.copy(noteEvents)
-        (clicks, clickCount) = Self.copy(clickEvents)
         (countInClicks, countInCount) = Self.copy(countInEvents)
 
         noteBuffer = .allocate(capacity: self.maxFrames)
@@ -160,10 +188,14 @@ public final class PlaybackRenderer {
             buffer.deinitialize(count: maxFrames)
             buffer.deallocate()
         }
-        notes.deinitialize(count: noteCount)
-        notes.deallocate()
-        clicks.deinitialize(count: clickCount)
-        clicks.deallocate()
+        for index in 0..<bodyCount {
+            bodies[index].notes.deinitialize(count: bodies[index].noteCount)
+            bodies[index].notes.deallocate()
+            bodies[index].clicks.deinitialize(count: bodies[index].clickCount)
+            bodies[index].clicks.deallocate()
+        }
+        bodies.deinitialize(count: bodyCount)
+        bodies.deallocate()
         countInClicks.deinitialize(count: countInCount)
         countInClicks.deallocate()
         controls.deinitialize(count: 3)
@@ -234,9 +266,19 @@ public final class PlaybackRenderer {
                 offset += length
                 continue
             }
-            var body = frame - countInFrames
+            var body = frame - countInFrames - bodyStart
+            while bodyIndex < bodyCount - 1, body >= bodies[bodyIndex].length * bodies[bodyIndex].laps {
+                // Наступний темп: його тіло починається в тому самому кадрі, де закінчилося попереднє.
+                bodyStart += bodies[bodyIndex].length * bodies[bodyIndex].laps
+                body = frame - countInFrames - bodyStart
+                bodyIndex += 1
+                lap = 0
+                noteIndex = 0
+                clickIndex = 0
+            }
+            let lengthFrames = bodies[bodyIndex].length
             var length = count - offset
-            if loop {
+            if bodies[bodyIndex].laps == 0 || bodyIndex < bodyCount - 1 {
                 let current = body / lengthFrames
                 body -= current * lengthFrames
                 if current != lap {
@@ -247,7 +289,7 @@ public final class PlaybackRenderer {
                 }
                 length = min(length, lengthFrames - body)
             }
-            renderClicks(clicks, clickCount, index: &clickIndex, from: body, frames: length,
+            renderClicks(bodies[bodyIndex].clicks, bodies[bodyIndex].clickCount, index: &clickIndex, from: body, frames: length,
                          into: clickBuffer + offset, audible: metronome)
             renderNotes(from: body, frames: length, into: noteBuffer + offset)
             offset += length
@@ -256,6 +298,7 @@ public final class PlaybackRenderer {
 
     /// Щипки в точному кадрі: вікно ділиться на під-вікна до наступної ноти.
     private func renderNotes(from start: Int, frames: Int, into buffer: UnsafeMutablePointer<Float>) {
+        let notes = bodies[bodyIndex].notes, noteCount = bodies[bodyIndex].noteCount
         var offset = 0
         while offset < frames {
             let now = start + offset

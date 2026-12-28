@@ -10,6 +10,8 @@ struct RootView: View {
     /// Сторінка, про видалення якої питаємо: зі змісту (свайп, довге натискання) або з меню «…» на самій сторінці.
     @State private var deleting: Page?
     @State private var keeper = ScreenKeeper()
+    /// Відкривається зі змісту й зі сторінки; сторінка тоді ставить гру на паузу.
+    @State private var showingTuner = false
     @Environment(\.scenePhase) private var phase
     @AppStorage(AppearanceChoice.key) private var appearance = AppearanceChoice.system
 
@@ -18,7 +20,7 @@ struct RootView: View {
             .environment(keeper)
             .background(WindowTouches { keeper.touched() })
             .background(WindowAppearance(style: appearance.style))
-            .onChange(of: store.page(selection) != nil, initial: true) { keeper.setPageOpen($1) }
+            .onChange(of: store.page(selection) != nil || showingTuner, initial: true) { keeper.setPageOpen($1) }
             .onChange(of: phase, initial: true) { keeper.setActive($1 == .active) }
             .onDisappear { keeper.setPageOpen(false) }
     }
@@ -31,12 +33,12 @@ struct RootView: View {
         } else {
             // На зовнішньому екрані Duo і звичайному iPhone це один стовпчик, на розкритому — зміст поруч зі сторінкою.
             NavigationSplitView(columnVisibility: $columns) {
-                ContentsView(selection: $selection, deleting: $deleting)
+                ContentsView(selection: $selection, deleting: $deleting, showingTuner: $showingTuner)
                     .modifier(PadContentsWidth())
             } detail: {
                 NavigationStack {
                     if let page = store.page(selection) {
-                        PageView(page: page, selection: $selection, columns: $columns, deleting: $deleting).id(page.id)
+                        PageView(page: page, selection: $selection, columns: $columns, deleting: $deleting, showingTuner: $showingTuner).id(page.id)
                     } else {
                         ContentUnavailableView {
                             Label("Вибери сторінку зі змісту", systemImage: "music.note.list")
@@ -70,6 +72,7 @@ struct RootView: View {
             .sheet(isPresented: Binding(get: { !store.awaitingConsent.isEmpty }, set: { _ in })) {
                 ConsentView { store.answerConsent($0) }
             }
+            .sheet(isPresented: $showingTuner) { TunerView() }
             .alert("Помилка", isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } })) {
                 Button("Гаразд") {}
             } message: {
@@ -102,12 +105,14 @@ struct ContentsView: View {
     @Environment(NotebookStore.self) private var store
     @Binding var selection: Page.ID?
     @Binding var deleting: Page?
+    @Binding var showingTuner: Bool
     @State private var query = ""
     @State private var filter: ContentsFilter?
     @State private var scanning = false
     @State private var choosingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var showingSettings = false
+    @State private var showingPractice = false
     @State private var share: ShareItem?
     @AppStorage("showsLearning") private var showsLearning = true
     @AppStorage("showsFavorites") private var showsFavorites = true
@@ -171,6 +176,12 @@ struct ContentsView: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
+                Button("Заняття", systemImage: "chart.bar") { showingPractice = true }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Тюнер", systemImage: "tuningfork") { showingTuner = true }
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button("Налаштування", systemImage: "gearshape") { showingSettings = true }
             }
             ToolbarItemGroup(placement: .secondaryAction) {
@@ -206,6 +217,7 @@ struct ContentsView: View {
             }
         }
         .sheet(isPresented: $showingSettings) { SettingsView() }
+        .sheet(isPresented: $showingPractice) { PracticeView { selection = $0 } }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
     }
 

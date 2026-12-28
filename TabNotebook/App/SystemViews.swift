@@ -57,6 +57,7 @@ struct PDFPreview: UIViewRepresentable {
     var playback: PlaybackController?
     var map: LayoutMap?
     var loops: [LoopRange] = []
+    var turner: ScreenTurner?
 
     func makeCoordinator() -> PDFSurface { PDFSurface() }
 
@@ -82,6 +83,7 @@ struct PDFPreview: UIViewRepresentable {
 
     /// Шар лише додається поверх `FittingPDFView`: масштабування самого PDFView не змінюється.
     private func updateOverlay(on view: PDFView, context: Context) {
+        turner?.view = view
         let surface = context.coordinator
         if let playback, let map {
             surface.overlay.controller = playback

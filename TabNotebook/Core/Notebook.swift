@@ -211,6 +211,8 @@ public struct Notebook: Codable, Equatable, Sendable {
     public var seeded: Bool
     /// Бектреки стартових композицій уже додавалися.
     public var starterTracksAdded = false
+    /// Щоденник занять (`PracticeDiary.swift`).
+    public var practice: [PracticeEntry] = []
 
     public init(pages: [Page] = [], scans: [Scan] = [], seeded: Bool = false) {
         self.version = Self.currentVersion
@@ -219,7 +221,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         self.seeded = seeded
     }
 
-    enum CodingKeys: String, CodingKey { case version, pages, scans, seeded, starterTracksAdded }
+    enum CodingKeys: String, CodingKey { case version, pages, scans, seeded, starterTracksAdded, practice }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -228,6 +230,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         scans = try c.decodeIfPresent([Scan].self, forKey: .scans) ?? []
         seeded = try c.decodeIfPresent(Bool.self, forKey: .seeded) ?? false
         starterTracksAdded = try c.decodeIfPresent(Bool.self, forKey: .starterTracksAdded) ?? false
+        practice = try c.decodeIfPresent([PracticeEntry].self, forKey: .practice) ?? []
     }
 
     /// Вміст `notebook.json`. Ключі відсортовано, щоб той самий блокнот завжди давав ті самі байти.
@@ -434,11 +437,11 @@ extension Page {
     /// Додає цикл тактів `firstBar...lastBar` (межі можна передати в будь-якому порядку). `nil`, якщо назва порожня
     /// після обрізання пробілів або такти виходять за `0..<barCount`.
     @discardableResult
-    public mutating func addLoop(name: String, firstBar: Int, lastBar: Int) -> LoopRange? {
+    public mutating func addLoop(name: String, firstBar: Int, lastBar: Int, ramp: TempoRamp? = nil) -> LoopRange? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let first = min(firstBar, lastBar), last = max(firstBar, lastBar)
         guard !name.isEmpty, first >= 0, last < barCount else { return nil }
-        let loop = LoopRange(name: name, firstBar: first, lastBar: last)
+        let loop = LoopRange(name: name, firstBar: first, lastBar: last, ramp: ramp)
         loops.append(loop)
         return loop
     }
@@ -449,6 +452,14 @@ extension Page {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let index = loops.firstIndex(where: { $0.id == id }) else { return false }
         loops[index].name = name
+        return true
+    }
+
+    /// Запам'ятовує налаштування розгону циклу.
+    @discardableResult
+    public mutating func setRamp(_ ramp: TempoRamp, loop id: LoopRange.ID) -> Bool {
+        guard let index = loops.firstIndex(where: { $0.id == id }) else { return false }
+        loops[index].ramp = ramp
         return true
     }
 
@@ -562,6 +573,7 @@ extension Notebook {
         let next = pages[index + 1]
         pages[index] = pages[index].merged(with: next)
         pages.remove(at: index + 1)
+        movePractice(from: next.id, to: id)
         return PageEdit(rerender: [id], removed: [next.id], droppedLoops: [], droppedScans: dropUnreferencedScans())
     }
 

@@ -34,6 +34,7 @@ struct TransportPanel: View {
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     LoopChips(page: page, playback: playback)
+                    if playback.selection != nil { RampRow(page: page, playback: playback) }
                     toggles
                     sliders
                 }
@@ -125,7 +126,7 @@ struct TransportPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Text(originalText).monospacedDigit().foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading)
-                if changed {
+                if changed, playback.ramp == nil {
                     link("Повернути") { playback.changeTempo(to: playback.originalTempo) }
                         .accessibilityLabel("Повернути темп \(playback.originalTempo)")
                 } else if !playback.tempoSpecified {
@@ -135,7 +136,7 @@ struct TransportPanel: View {
                     .accessibilityLabel("Тап-темп")
                     .accessibilityHint("Тапай у такт щонайменше чотири рази")
             }
-            if changed {
+            if changed, playback.ramp == nil {
                 link("Зберегти \(playback.tempo) як оригінал") { store.setTempo(page.id, bpm: playback.tempo) }.padding(.leading, -8)
             }
         }

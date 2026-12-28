@@ -45,7 +45,7 @@ struct LoopChips: View {
                     .accessibilityLabel("Дії з циклом \(selected.name)")
                 }
                 if let bars = playback.selection, selected == nil {
-                    Button("Зберегти \(PlaybackOverlay.numbers(bars))", systemImage: "plus") { saving = LoopDraft(bars: bars) }
+                    Button("Зберегти \(PlaybackOverlay.numbers(bars))", systemImage: "plus") { saving = LoopDraft(bars: bars, ramp: playback.ramp) }
                         .buttonStyle(ChipStyle(outlined: true))
                         .accessibilityLabel("Зберегти цикл, \(Self.bars(bars))")
                 } else {
@@ -71,12 +71,7 @@ struct LoopChips: View {
         }
     }
 
-    /// Поточний такт і наступний, а коли збережений цикл уже вибрано — два такти після нього.
-    private func selectNew() {
-        let last = max(0, page.barCount - 1)
-        let first = min(last, playback.selection.map { $0.upperBound + 1 } ?? playback.barNumber - 1)
-        playback.selection = first...min(last, first + 1)
-    }
+    private func selectNew() { playback.selection = playback.loopFromCursor(barCount: page.barCount) }
 
     /// «такт 3» або «такти 2–4», з 1, як на аркуші.
     static func bars(_ range: ClosedRange<Int>) -> String {
@@ -88,6 +83,7 @@ struct LoopChips: View {
 struct LoopDraft: Identifiable {
     let id = UUID()
     let bars: ClosedRange<Int>
+    let ramp: TempoRamp?
 }
 
 /// Лист «Зберегти цикл»: назва непорожня після обрізання пробілів, межі — виділені такти.
@@ -130,7 +126,7 @@ struct SaveLoopSheet: View {
 
     private func save() {
         guard !trimmed.isEmpty else { return }
-        store.saveLoop(pageID, name: trimmed, bars: draft.bars)
+        store.saveLoop(pageID, name: trimmed, bars: draft.bars, ramp: draft.ramp)
         dismiss()
     }
 }

@@ -13,6 +13,8 @@ import Observation
 /// Активний бектрек (D-3, D-9) грає з тим самим стартом, що й ноти: `TrackPlan` рахується з `Backtrack.trackTime`
 /// поточної долі, а в циклі — з `Backtrack.segment` кола від першого входження першого такту виділення.
 ///
+/// «Розгін» (`ramp`) грає той самий цикл за `LapPlan`: темп росте на межі кола, а `tempo` показує поточну сходинку.
+///
 /// З самого початку п'єси трек грає разом зі вступом (`TrackIntro`): позиція тоді від'ємна, а курсор чекає на такті 1.
 @MainActor
 @Observable
@@ -40,9 +42,12 @@ final class PlaybackController {
     var selection: ClosedRange<Int>? {
         didSet {
             guard selection != oldValue else { return }
+            if let oldValue { lastSelection = oldValue }
             selectionChanged()
         }
     }
+    /// Цикл, який грав останнім: його повертає педаль (`toggleLoop`).
+    @ObservationIgnored private var lastSelection: ClosedRange<Int>?
     /// Множник швидкості, 0.5…1.5. Зміна під час гри перебудовує розклад від поточної долі.
     var speed: Double = 1 {
         didSet {
@@ -64,6 +69,11 @@ final class PlaybackController {
             engine?.trackVolume = volumes.track
         }
     }
+    /// Цикл або п'єсу зіграно від початку до кінця в одному темпі (♩ за хвилину).
+    @ObservationIgnored var onPass: ((Int) -> Void)?
+    /// Поточний прохід почався з першої долі й не переривався перемотуванням чи зміною темпу. Пауза його не псує.
+    @ObservationIgnored private var wholePass = false
+    @ObservationIgnored private var lapsHeard = 0
     /// Текст останньої помилки аудіорушія, `nil` — усе гаразд.
     var failure: String?
 
@@ -75,6 +85,12 @@ final class PlaybackController {
     private(set) var originalTempo = Playback.defaultTempo
     /// Темп записаний в аркуші (а не `Playback.defaultTempo`).
     private(set) var tempoSpecified = false
+    /// Розгін поточного циклу; `nil` — цикл грає в сталому темпі. Ручна зміна темпу чи циклу його вимикає.
+    private(set) var ramp: TempoRamp?
+    private(set) var rampProgress = RampProgress()
+    /// Темп, який був до розгону: до нього повертаємось, коли розгін вимкнено.
+    @ObservationIgnored private var tempoBeforeRamp = Playback.defaultTempo
+    @ObservationIgnored private var lapPlan: LapPlan?
     /// Грає лише трек (`auditionTrack`, екран «Де починаються ноти»).
     private(set) var auditioning = false
     /// Секунда треку, з якої продовжиться прослуховування; під час гри йде за звуком.
@@ -120,6 +136,7 @@ final class PlaybackController {
         }
         stop()
         selection = nil
+        lastSelection = nil
         // Зняття виділення переносить позицію за старими Timeline; нова п'єса завжди починається з початку.
         position = 0
         startBeat = 0
@@ -143,12 +160,37 @@ final class PlaybackController {
     /// позиція рахується ще за старим темпом, тож береться до зміни.
     func changeTempo(to bpm: Int) {
         let next = Playback.clampedTempo(bpm)
-        guard next != tempo else { return }
+        guard next != tempo || ramp != nil else { return }
         if isActive { tick() }
         let wasActive = isActive
         if wasActive { halt() }
+        ramp = nil
         tempo = next
+        wholePass = false
         if wasActive { start(from: position, countIn: false) }
+    }
+
+    /// Вмикає розгін поточного циклу з першої сходинки й першого такту; повторний виклик починає його заново.
+    func startRamp(_ settings: TempoRamp) {
+        guard loopTimeline != nil else { return }
+        let wasActive = isActive
+        if wasActive { halt() }
+        if ramp == nil { tempoBeforeRamp = tempo }
+        ramp = settings
+        stop()
+        if wasActive { start(from: 0, countIn: false) }
+    }
+
+    /// Вимикає розгін: цикл грає далі в темпі, який був до нього.
+    func stopRamp() {
+        if ramp != nil { changeTempo(to: tempoBeforeRamp) }
+    }
+
+    /// Розгін на першу сходинку.
+    private func rewindRamp() {
+        guard let ramp else { return }
+        rampProgress = RampProgress()
+        tempo = TempoRamp.tempo(percent: ramp.percents[0], original: originalTempo)
     }
 
     private static func differsOnlyInTempo(_ a: Piece, _ b: Piece) -> Bool {
@@ -254,12 +296,14 @@ final class PlaybackController {
         state = .idle
         position = 0
         startBeat = 0
+        rewindRamp()
     }
 
     /// Перехід на долю `target`. Під час гри розклад перебудовується від неї, без відліку.
     func seek(toBeat target: Double) {
         let total = cursorTimeline?.totalBeats ?? 0
         let clamped = min(max(0, target), total)
+        wholePass = false
         if isActive {
             halt()
             start(from: clamped, countIn: false)
@@ -269,13 +313,56 @@ final class PlaybackController {
         }
     }
 
-    /// Тап по такту (SC-10): позиція на першу подію першого входження такту `bar` (лінійний індекс).
-    /// Такт 1 — початок п'єси, тож з нього знову звучить вступ; з решти тактів вступу немає.
-    /// Такт поза виділенням знімає виділення й переходить у повний прохід.
-    func seek(toBar bar: Int) {
-        if let selection, !selection.contains(bar) { self.selection = nil }
-        guard let timeline = cursorTimeline, let target = CursorGeometry.seekBeat(forBar: bar, timeline: timeline) else { return }
-        seek(toBeat: target)
+    /// На початок циклу або п'єси; під час гри звучить одразу звідти. Розгін лишається на своїй сходинці.
+    func restart() {
+        let wasActive = isActive
+        if wasActive { halt() }
+        position = 0
+        startBeat = 0
+        if wasActive { start(from: Playback.startPosition(0, track: trackURL == nil ? nil : track, looping: loopTimeline != nil), countIn: false) }
+    }
+
+    /// Знімає цикл або повертає останній. Якщо його ще не було, бере перший збережений, інакше поточний такт із наступним.
+    func toggleLoop(saved: [LoopRange], barCount: Int) {
+        guard unavailableReason == nil, barCount > 0 else { return }
+        let last = lastSelection ?? saved.first.map { $0.firstBar...$0.lastBar }
+        selection = selection == nil ? last ?? loopFromCursor(barCount: barCount) : nil
+    }
+
+    /// Поточний такт і наступний, а коли цикл уже є — два такти після нього.
+    func loopFromCursor(barCount: Int) -> ClosedRange<Int> {
+        let last = max(0, barCount - 1)
+        let first = min(last, selection.map { $0.upperBound + 1 } ?? barNumber - 1)
+        return first...min(last, first + 1)
+    }
+
+    /// Тап по аркушу (SC-10): позиція на ноту такту `bar` (лінійний індекс), найближчу до `x`; без `x` — на початок такту.
+    /// Під час гри звучить одразу звідти, без відліку; цикл і сходинка розгону лишаються.
+    /// Перша нота п'єси — її початок, тож з неї знову звучить вступ. Такт поза виділенням знімає виділення.
+    func seek(toBar bar: Int, x: CGFloat? = nil, map: LayoutMap? = nil) {
+        if isActive { tick() }
+        let wasActive = isActive
+        let leaves = selection.map { !$0.contains(bar) } ?? false
+        guard let current = cursorTimeline, let next = leaves ? timeline : current else { return }
+        let near = leaves ? CursorGeometry.mapBeat(beat, from: current, to: next) : beat
+        guard let target = CursorGeometry.seekBeat(x: x, bar: bar, near: near, timeline: next, map: map) else { return }
+        if leaves {
+            // Звук стартує один раз, уже з нової ноти, а не ще й після зняття виділення.
+            if wasActive {
+                halt()
+                state = .paused
+            }
+            selection = nil
+        }
+        wholePass = false
+        if wasActive {
+            halt()
+            start(from: target > 0 ? target : Playback.startPosition(0, track: trackURL == nil ? nil : track, looping: loopTimeline != nil),
+                  countIn: false)
+        } else {
+            position = target
+            startBeat = target
+        }
     }
 
     /// Перераховує `beat` з відрендерених кадрів; у кінці п'єси переходить в `idle` на початок.
@@ -283,16 +370,43 @@ final class PlaybackController {
     func tick() {
         guard isActive, let renderer, let schedule else { return }
         let frames = renderer.framesRendered
+        if let lapPlan {
+            followRamp(lapPlan, frames: frames)
+            return
+        }
         let elapsed = Playback.beat(startBeat: startBeat, framesRendered: frames, countInFrames: schedule.countInFrames,
                                     latencyFrames: latencyFrames, sampleRate: schedule.sampleRate, tempo: tempo, speed: speed)
         let heard = frames - Int64(schedule.countInFrames + latencyFrames)
         if state == .countingIn, heard >= 0 { state = .playing }
         if renderer.loop, let loopTimeline {
             position = CursorGeometry.loopBeat(elapsed, total: loopTimeline.totalBeats)
+            passed(laps: Int(max(0, elapsed) / loopTimeline.totalBeats))
         } else {
             position = elapsed
-            if heard >= Int64(schedule.lengthFrames) { stop() }
+            if heard >= Int64(schedule.lengthFrames) {
+                passed(laps: 1)
+                stop()
+            }
         }
+    }
+
+    /// Позиція, темп і повтор розгону за кадром, який зараз чути.
+    private func followRamp(_ plan: LapPlan, frames: Int64) {
+        let heard = frames - Int64(plan.countInFrames + latencyFrames)
+        if state == .countingIn, heard >= 0 { state = .playing }
+        let at = plan.position(atBodyFrame: heard)
+        position = at.beat
+        passed(laps: at.lapsDone) // коло, що скінчилося, звучало ще в попередньому темпі
+        if rampProgress != at.progress { rampProgress = at.progress }
+        if tempo != plan.stages[at.stage].tempo { tempo = plan.stages[at.stage].tempo }
+    }
+
+    /// Повідомляє про нове зігране коло; наступне починається з першої долі, тож уже ціле.
+    private func passed(laps: Int) {
+        guard laps > lapsHeard else { return }
+        lapsHeard = laps
+        if wholePass { onPass?(Int((Double(tempo) * speed).rounded())) }
+        wholePass = true
     }
 
     // MARK: - Private
@@ -303,15 +417,21 @@ final class PlaybackController {
         guard let timeline = cursorTimeline else { return }
         let engine = engine ?? makeEngine()
         let looping = loopTimeline != nil
-        let schedule = looping
+        let plan = looping ? ramp.map {
+            LapPlan(ramp: $0, from: rampProgress, timeline: timeline, original: originalTempo, speed: speed,
+                    sampleRate: PlaybackEngine.sampleRate, countIn: countIn, startBeat: beat)
+        } : nil
+        let schedule = plan?.stages[0].schedule ?? (looping
             ? PlaybackSchedule.loop(timeline: timeline, tempo: tempo, speed: speed,
                                     sampleRate: PlaybackEngine.sampleRate, countIn: countIn, startBeat: beat)
             : PlaybackSchedule.make(timeline: timeline, tempo: tempo, speed: speed,
-                                    sampleRate: PlaybackEngine.sampleRate, countIn: countIn, startBeat: beat)
-        let renderer = PlaybackRenderer(schedule: schedule, gains: gains, metronome: metronome, loop: looping)
+                                    sampleRate: PlaybackEngine.sampleRate, countIn: countIn, startBeat: beat))
+        let renderer = plan.map { PlaybackRenderer(plan: $0, gains: gains, metronome: metronome) }
+            ?? PlaybackRenderer(schedule: schedule, gains: gains, metronome: metronome, loop: looping)
+        let trackPlan = trackPlan(from: beat, schedule: schedule, ramp: plan)
         engine.trackVolume = volumes.track
         do {
-            try engine.start(renderer, track: trackPlan(from: beat, schedule: schedule))
+            try engine.start(renderer, track: trackPlan)
         } catch {
             failure = "Не вдалося увімкнути звук: \(error.localizedDescription)"
             state = .idle
@@ -320,6 +440,9 @@ final class PlaybackController {
         failure = nil
         self.renderer = renderer
         self.schedule = schedule
+        lapPlan = plan
+        lapsHeard = 0
+        if beat <= 0 { wholePass = true }
         position = beat
         startBeat = beat
         latencyFrames = engine.latencyFrames
@@ -330,15 +453,19 @@ final class PlaybackController {
     /// Що грати з активного треку від долі `beat` курсорного Timeline (D-3): секунда треку цієї долі
     /// і швидкість `tempo · speed / bpm`. У циклі доля перекладається в повний прохід від першого входження
     /// першого такту виділення, а коло треку — `Backtrack.segment` (SC-26). Трек звучить після відліку.
-    private func trackPlan(from beat: Double, schedule: PlaybackSchedule) -> TrackPlan? {
+    private func trackPlan(from beat: Double, schedule: PlaybackSchedule, ramp: LapPlan? = nil) -> TrackPlan? {
         guard let track, let url = trackURL, track.bpm > 0 else { return nil }
         let rate = track.rate(tempo: tempo, speed: speed)
         let leadIn = Double(schedule.countInFrames) / schedule.sampleRate
         if let loopTimeline, let selection, let timeline,
            let beats = Backtrack.loopBeats(timeline: timeline, loop: loopTimeline, firstBar: selection.lowerBound) {
             let lap = track.segment(firstBeat: beats.lowerBound, lastBeat: beats.upperBound)
+            let stages = ramp?.stages.map { stage in
+                StretchStage(startTime: track.trackTime(beat: beats.lowerBound + stage.startBeat), loopStart: lap.start,
+                             loopDuration: lap.duration, rate: track.rate(tempo: stage.tempo, speed: speed), frames: stage.frames)
+            }
             return TrackPlan(url: url, startTime: track.trackTime(beat: beats.lowerBound + beat), rate: rate,
-                             leadIn: leadIn, loopStart: lap.start, loopDuration: lap.duration)
+                             leadIn: leadIn, loopStart: lap.start, loopDuration: lap.duration, stages: stages ?? [])
         }
         return TrackPlan(url: url, startTime: track.trackTime(beat: beat), rate: rate, leadIn: leadIn)
     }
@@ -351,6 +478,7 @@ final class PlaybackController {
         engine?.stop()
         renderer = nil
         schedule = nil
+        lapPlan = nil
     }
 
     /// Нове виділення — позиція на початок циклу; зняте — той самий такт у повному проході. Під час гри — новий розклад.
@@ -360,12 +488,17 @@ final class PlaybackController {
         if isActive { tick() }
         let wasActive = isActive
         if wasActive { halt() }
+        if ramp != nil {
+            ramp = nil
+            tempo = tempoBeforeRamp
+        }
         if let selection, let piece {
             let loop = Timeline.loop(piece: piece, firstBar: selection.lowerBound, lastBar: selection.upperBound)
             loopTimeline = loop.totalBeats > 0 ? loop : nil
         } else {
             loopTimeline = nil
         }
+        wholePass = false
         let target: Double
         if loopTimeline != nil {
             target = 0
@@ -388,6 +521,7 @@ final class PlaybackController {
         tick()
         guard isActive else { return }
         halt()
+        wholePass = false
         start(from: position, countIn: false)
     }
 

@@ -9,19 +9,22 @@ public struct LoopRange: Codable, Identifiable, Equatable, Sendable {
     public var name: String
     public var firstBar: Int
     public var lastBar: Int
+    /// Як востаннє розганяли цей цикл; `nil` — ще не розганяли.
+    public var ramp: TempoRamp?
 
-    public init(id: UUID = UUID(), name: String, firstBar: Int, lastBar: Int) {
+    public init(id: UUID = UUID(), name: String, firstBar: Int, lastBar: Int, ramp: TempoRamp? = nil) {
         self.id = id
         self.name = name
         self.firstBar = firstBar
         self.lastBar = lastBar
+        self.ramp = ramp
     }
 }
 
 extension LoopRange {
     /// Той самий цикл, зсунутий на `delta` тактів (для об'єднання й розділення сторінок).
     public func shifted(by delta: Int) -> LoopRange {
-        LoopRange(id: id, name: name, firstBar: firstBar + delta, lastBar: lastBar + delta)
+        LoopRange(id: id, name: name, firstBar: firstBar + delta, lastBar: lastBar + delta, ramp: ramp)
     }
 
     /// Розкладає цикли за межею `bar` (перший такт другої частини): цілком до межі — у `first`,
