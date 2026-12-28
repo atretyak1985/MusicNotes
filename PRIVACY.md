@@ -1,6 +1,6 @@
 # Політика приватності My Notes
 
-Діє з 27 грудня 2026 року. [English version below](#my-notes-privacy-policy).
+Діє з 28 грудня 2026 року. [English version below](#my-notes-privacy-policy).
 
 My Notes — блокнот гітарних табулатур. Реєстрації, реклами й аналітики в ньому немає. Розробник не отримує твоїх нот, фото чи записів.
 
@@ -10,6 +10,8 @@ My Notes — блокнот гітарних табулатур. Реєстра�
 - **Ключ Claude API**, якщо ти його додаєш, — у Keychain цього пристрою. На інші пристрої він не переноситься й до експортованого блокнота не потрапляє.
 
 Камера потрібна лише для сканування сторінок. Фото з медіатеки застосунок бачить лише ті, які ти вибираєш.
+
+Мікрофон працює лише тоді, коли відкрито тюнер. Застосунок визначає висоту звуку на самому пристрої; звук не записується, не зберігається й нікуди не надсилається.
 
 ## Що надсилається до Anthropic
 
@@ -39,7 +41,7 @@ My Notes — блокнот гітарних табулатур. Реєстра�
 
 # My Notes Privacy Policy
 
-Effective December 27, 2026.
+Effective December 28, 2026.
 
 My Notes is a guitar tablature notebook. It has no accounts, no ads and no analytics. The developer does not receive your notes, photos or recordings.
 
@@ -49,6 +51,8 @@ My Notes is a guitar tablature notebook. It has no accounts, no ads and no analy
 - **Your Claude API key**, if you add one, is stored in this device's Keychain. It is not transferred to other devices and is never part of an exported notebook.
 
 The camera is used only to scan pages. The app sees only the photos you pick from your library.
+
+The microphone is used only while the tuner is open. The app detects the pitch on the device itself; audio is never recorded, stored or sent anywhere.
 
 ## What is sent to Anthropic
 

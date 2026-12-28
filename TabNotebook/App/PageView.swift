@@ -23,6 +23,7 @@ struct PageView: View {
     @Binding var columns: NavigationSplitViewVisibility
     /// Підтвердження показує `RootView`, спільне зі змістом.
     @Binding var deleting: Page?
+    @Binding var showingTuner: Bool
     /// Вибір у меню вигляду; `nil` — перший доступний.
     @State private var chosenMode: SheetMode?
     @State private var document: PDFDocument?
@@ -66,7 +67,8 @@ struct PageView: View {
     /// У вікні iPad частину панелі займають кнопки вікна.
     private static let pad = UIDevice.current.userInterfaceIdiom == .pad
 
-    var body: some View {
+    /// Ноти, панель керування й системна панель; окремо від `body`, бо одним виразом компілятор його не подужує.
+    private var screen: some View {
         VStack(spacing: 0) {
             notes
                 .overlay(alignment: .bottom) {
@@ -102,6 +104,10 @@ struct PageView: View {
             loaded = true
         }
         .toolbar { toolbar }
+    }
+
+    var body: some View {
+        screen
         .onChange(of: page.piece, initial: true) { playback.load(sheet: page.sheet) }
         .onChange(of: page.activeBacktrack, initial: true) {
             playback.setTrack(page.activeBacktrack, url: page.activeBacktrack.map(store.audioURL))
@@ -115,6 +121,7 @@ struct PageView: View {
             keeper.setPlaying($1)
             recorder.setPlaying($1)
         }
+        .onChange(of: showingTuner) { if $1 { playback.pause() } }
         .onChange(of: phase) { if $1 == .background { recorder.flush() } }
         .onDisappear {
             playback.stop()
@@ -266,6 +273,7 @@ struct PageView: View {
         Section { MarkButtons(page: page) }
         if !roomy { Section { neighbors } }
         if !sharesInBar { shareButton }
+        Button("Тюнер", systemImage: "tuningfork") { showingTuner = true }
         Button("Назва, теги, нотатка", systemImage: "pencil") { editing = true }
         if page.sheet != nil, page.hasOriginal {
             if page.checkCount == 0 { Button("Виправити ноти", systemImage: "checklist") { checking = true } }
