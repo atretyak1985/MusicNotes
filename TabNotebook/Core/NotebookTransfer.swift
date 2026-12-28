@@ -85,6 +85,7 @@ public enum NotebookTransfer {
             page.backtracks.removeAll { !Backtrack.fileExtensions.contains($0.fileExtension) }
             return page
         }
+        notebook.cleanPractice()
         return notebook
     }
 
@@ -118,10 +119,11 @@ extension Notebook {
     /// (наприклад, стартовий аркуш з другого телефону) не дублюється: лишається тутешня й отримує позначки тієї.
     /// - Returns: додані сторінки й скани, чиї файли треба скопіювати до запису індексу.
     public mutating func merge(_ other: Notebook) -> (pages: [Page], scans: [Scan]) {
-        var added: [Page] = []
+        var added: [Page] = [], ids: [Page.ID: Page.ID] = [:]
         for page in other.pages {
             if let index = pages.firstIndex(where: { $0.id == page.id || $0.hasSameContent(as: page) }) {
                 pages[index].adoptMarks(of: page)
+                ids[page.id] = pages[index].id
             } else {
                 added.append(page)
             }
@@ -130,6 +132,7 @@ extension Notebook {
         let newScans = other.scans.filter { needed.contains($0.id) && !known.contains($0.id) }
         pages += added
         scans += newScans
+        mergePractice(other.practice, ids: ids)
         return (added, newScans)
     }
 }

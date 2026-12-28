@@ -108,6 +108,7 @@ struct ContentsView: View {
     @State private var choosingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var showingSettings = false
+    @State private var showingPractice = false
     @State private var share: ShareItem?
     @AppStorage("showsLearning") private var showsLearning = true
     @AppStorage("showsFavorites") private var showsFavorites = true
@@ -171,6 +172,9 @@ struct ContentsView: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
+                Button("Заняття", systemImage: "chart.bar") { showingPractice = true }
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button("Налаштування", systemImage: "gearshape") { showingSettings = true }
             }
             ToolbarItemGroup(placement: .secondaryAction) {
@@ -206,6 +210,7 @@ struct ContentsView: View {
             }
         }
         .sheet(isPresented: $showingSettings) { SettingsView() }
+        .sheet(isPresented: $showingPractice) { PracticeView { selection = $0 } }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
     }
 

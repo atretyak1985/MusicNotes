@@ -377,6 +377,13 @@ final class NotebookStore {
         try? save()
     }
 
+    /// Дописує зігране у щоденник. Невдалий запис не показуємо: посеред гри це лише заважало б, а час збережеться з наступним.
+    func practiced(_ id: Page.ID, seconds: Int, tempo: Int?) {
+        guard loadError == nil, let id = page(id)?.id else { return }
+        book.practiced(id, seconds: seconds, tempo: tempo, day: PracticeDay.key(.now))
+        try? save()
+    }
+
     func move(from source: IndexSet, to destination: Int) {
         book.pages.move(fromOffsets: source, toOffset: destination)
         saveOrAlert()

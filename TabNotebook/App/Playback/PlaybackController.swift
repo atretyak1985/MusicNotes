@@ -69,6 +69,11 @@ final class PlaybackController {
             engine?.trackVolume = volumes.track
         }
     }
+    /// Цикл або п'єсу зіграно від початку до кінця в одному темпі (♩ за хвилину).
+    @ObservationIgnored var onPass: ((Int) -> Void)?
+    /// Поточний прохід почався з першої долі й не переривався перемотуванням чи зміною темпу. Пауза його не псує.
+    @ObservationIgnored private var wholePass = false
+    @ObservationIgnored private var lapsHeard = 0
     /// Текст останньої помилки аудіорушія, `nil` — усе гаразд.
     var failure: String?
 
@@ -161,6 +166,7 @@ final class PlaybackController {
         if wasActive { halt() }
         ramp = nil
         tempo = next
+        wholePass = false
         if wasActive { start(from: position, countIn: false) }
     }
 
@@ -297,6 +303,7 @@ final class PlaybackController {
     func seek(toBeat target: Double) {
         let total = cursorTimeline?.totalBeats ?? 0
         let clamped = min(max(0, target), total)
+        wholePass = false
         if isActive {
             halt()
             start(from: clamped, countIn: false)
@@ -353,9 +360,13 @@ final class PlaybackController {
         if state == .countingIn, heard >= 0 { state = .playing }
         if renderer.loop, let loopTimeline {
             position = CursorGeometry.loopBeat(elapsed, total: loopTimeline.totalBeats)
+            passed(laps: Int(max(0, elapsed) / loopTimeline.totalBeats))
         } else {
             position = elapsed
-            if heard >= Int64(schedule.lengthFrames) { stop() }
+            if heard >= Int64(schedule.lengthFrames) {
+                passed(laps: 1)
+                stop()
+            }
         }
     }
 
@@ -365,8 +376,17 @@ final class PlaybackController {
         if state == .countingIn, heard >= 0 { state = .playing }
         let at = plan.position(atBodyFrame: heard)
         position = at.beat
+        passed(laps: at.lapsDone) // коло, що скінчилося, звучало ще в попередньому темпі
         if rampProgress != at.progress { rampProgress = at.progress }
         if tempo != plan.stages[at.stage].tempo { tempo = plan.stages[at.stage].tempo }
+    }
+
+    /// Повідомляє про нове зігране коло; наступне починається з першої долі, тож уже ціле.
+    private func passed(laps: Int) {
+        guard laps > lapsHeard else { return }
+        lapsHeard = laps
+        if wholePass { onPass?(Int((Double(tempo) * speed).rounded())) }
+        wholePass = true
     }
 
     // MARK: - Private
@@ -401,6 +421,8 @@ final class PlaybackController {
         self.renderer = renderer
         self.schedule = schedule
         lapPlan = plan
+        lapsHeard = 0
+        if beat <= 0 { wholePass = true }
         position = beat
         startBeat = beat
         latencyFrames = engine.latencyFrames
@@ -456,6 +478,7 @@ final class PlaybackController {
         } else {
             loopTimeline = nil
         }
+        wholePass = false
         let target: Double
         if loopTimeline != nil {
             target = 0
@@ -478,6 +501,7 @@ final class PlaybackController {
         tick()
         guard isActive else { return }
         halt()
+        wholePass = false
         start(from: position, countIn: false)
     }
 

@@ -6,7 +6,7 @@ My Notes — блокнот гітарних табулатур. Реєстра�
 
 ## Що лежить на пристрої
 
-- **Блокнот:** ноти, назви, теги, нотатки, цикли, фото рукописів і додані аудіозаписи — у пам'яті застосунку на твоєму iPhone чи iPad. Вони можуть потрапити до резервної копії пристрою, якщо її ввімкнено.
+- **Блокнот:** ноти, назви, теги, нотатки, цикли, щоденник занять (скільки й у якому темпі ти граєш), фото рукописів і додані аудіозаписи — у пам'яті застосунку на твоєму iPhone чи iPad. Вони можуть потрапити до резервної копії пристрою, якщо її ввімкнено.
 - **Ключ Claude API**, якщо ти його додаєш, — у Keychain цього пристрою. На інші пристрої він не переноситься й до експортованого блокнота не потрапляє.
 
 Камера потрібна лише для сканування сторінок. Фото з медіатеки застосунок бачить лише ті, які ти вибираєш.
@@ -45,7 +45,7 @@ My Notes is a guitar tablature notebook. It has no accounts, no ads and no analy
 
 ## What stays on your device
 
-- **Your notebook:** notes, titles, tags, comments, loops, photos of handwritten pages and audio files you add are stored in the app on your iPhone or iPad. They may be included in your device backup if backups are turned on.
+- **Your notebook:** notes, titles, tags, comments, loops, the practice diary (how long and at what tempo you play), photos of handwritten pages and audio files you add are stored in the app on your iPhone or iPad. They may be included in your device backup if backups are turned on.
 - **Your Claude API key**, if you add one, is stored in this device's Keychain. It is not transferred to other devices and is never part of an exported notebook.
 
 The camera is used only to scan pages. The app sees only the photos you pick from your library.

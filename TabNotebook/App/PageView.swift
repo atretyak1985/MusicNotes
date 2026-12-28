@@ -43,6 +43,8 @@ struct PageView: View {
     /// Транспорт живе стільки, скільки відкрита сторінка: тимчасовий темп не зберігається.
     @State private var playback = PlaybackController()
     @State private var turner = ScreenTurner()
+    @State private var recorder = PracticeRecorder()
+    @Environment(\.scenePhase) private var phase
     @AppStorage(PedalSettings.key) private var pedals = ""
 
     private struct LoadKey: Equatable { var mode: SheetMode; var clean: Bool; var revision: Int }
@@ -104,10 +106,19 @@ struct PageView: View {
         .onChange(of: page.activeBacktrack, initial: true) {
             playback.setTrack(page.activeBacktrack, url: page.activeBacktrack.map(store.audioURL))
         }
-        .onAppear { PlayerDefaults.apply(to: playback) }
-        .onChange(of: playback.isActive) { keeper.setPlaying($1) }
+        .onAppear {
+            PlayerDefaults.apply(to: playback)
+            recorder.save = { [store, id = page.id] in store.practiced(id, seconds: $0, tempo: $1) }
+            playback.onPass = { [recorder] in recorder.passed(at: $0) }
+        }
+        .onChange(of: playback.isActive) {
+            keeper.setPlaying($1)
+            recorder.setPlaying($1)
+        }
+        .onChange(of: phase) { if $1 == .background { recorder.flush() } }
         .onDisappear {
             playback.stop()
+            recorder.setPlaying(false)
             keeper.setPlaying(false)
         }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
