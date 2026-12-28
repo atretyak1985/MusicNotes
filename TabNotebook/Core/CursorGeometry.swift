@@ -90,6 +90,12 @@ public enum CursorGeometry {
         return !visible.insetBy(dx: -0.5, dy: -0.5).contains(line)
     }
 
+    /// Чи видно рядок на всю висоту. Ширина не важить: збільшений аркуш А4 ширший за екран.
+    public static func showsRow(_ line: CGRect, visible: CGRect) -> Bool {
+        guard !visible.isEmpty, !line.isEmpty else { return true }
+        return line.minY >= visible.minY - 0.5 && line.maxY <= visible.maxY + 0.5
+    }
+
     // MARK: Такти
 
     /// Доля першої події такту `bar` (лінійний індекс) у розгорнутому порядку: перше входження,
